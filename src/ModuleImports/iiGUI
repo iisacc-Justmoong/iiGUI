@@ -1,6 +1,17 @@
 #pragma once
 
 // C++ public entry for iiGUI; the linked components select the API.
+// Protect declarations from Qt's `slots` macro without changing the caller.
+#if defined(slots)
+#pragma push_macro("slots")
+#undef slots
+#define IIGUI_RESTORE_QT_SLOTS
+#endif
+#if defined(emit)
+#pragma push_macro("emit")
+#undef emit
+#define IIGUI_RESTORE_QT_EMIT
+#endif
 
 #if defined(IISDK_IMPORT_IIGUI_FULL)
 #include <iiGUI/Bindings.h>
@@ -207,4 +218,13 @@
 #include <iiGUI/Graphics.h>
 #include <iiGUI/Painter.h>
 #include <iiGUI/PainterExport.h>
+#endif
+
+#if defined(IIGUI_RESTORE_QT_SLOTS)
+#pragma pop_macro("slots")
+#undef IIGUI_RESTORE_QT_SLOTS
+#endif
+#if defined(IIGUI_RESTORE_QT_EMIT)
+#pragma pop_macro("emit")
+#undef IIGUI_RESTORE_QT_EMIT
 #endif

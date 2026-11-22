@@ -3,6 +3,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <chrono>
 
 namespace {
 namespace gui = ii::gui;
@@ -208,6 +209,36 @@ float marker_x(const gui::CanvasFrame& frame) {
             if(image.image&&image.image->width()==32)return image.bounds.x;
     throw std::runtime_error("Color marker was not drawn");
 }
+// Deeply nested content must remain responsive while modal ownership changes.
+void nested_modal_lookup() {
+    auto tree=state();
+    auto host=take(tree->content_host({}, "host", {240,100}));
+    gui::Widget leaf, popup;
+    std::function<core::Result<void>(gui::WidgetBuilder&,int)> build;
+    build=[&](gui::WidgetBuilder& b,int depth)->core::Result<void>{
+        auto root=take(b.vstack({},"root"));
+        if(depth==0){
+            leaf=take(b.button(root,"leaf",{.text="Leaf"}));
+            popup=take(b.popover(root,"modal",{.width=80,.height=60,.modal=true}));
+            take(b.label(popup,"message",{.text="Modal"}));
+            return {};
+        }
+        for(int branch=0;branch<2;++branch){
+            auto child=take(b.content_host(root,"host"+std::to_string(branch),{200,80}));
+            good(child.set_content([&,depth](gui::WidgetBuilder& inner){return build(inner,depth-1);}));
+        }
+        return {};
+    };
+    good(host.set_content([&](gui::WidgetBuilder& b){return build(b,5);}));
+    const auto start=std::chrono::steady_clock::now();
+    for(int i=0;i<20000;++i)check(!take(leaf.snapshot()).input_blocked,"Unblocked leaf became blocked");
+    check(std::chrono::steady_clock::now()-start<std::chrono::seconds(10),"Nested widget lookup exceeded the regression budget");
+    good(popup.open_at(0,0));
+    check(take(leaf.snapshot()).input_blocked,"Nested modal did not block the leaf");
+    good(popup.close_popup());
+    check(!take(leaf.snapshot()).input_blocked,"Closed modal left the leaf blocked");
+    tree->close();
+}
 void color() {
     auto tree = state();
     auto host = take(tree->content_host({}, "host", {100, 100}));
@@ -244,6 +275,7 @@ int main(int argc, char** argv) {
         else if (name == "color") color();
         else if (name == "focused_editor") focused_editor();
         else if (name == "paint_chunks") paint_chunks();
+        else if (name == "nested_modal_lookup") nested_modal_lookup();
         else throw std::runtime_error("Unknown case");
         std::cout << "INCREMENTAL_WIDGET_UPDATES_OK " << name << '\n';
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }

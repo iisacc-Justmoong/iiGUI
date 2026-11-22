@@ -10,8 +10,8 @@
   },
   "source": {
     "path": "docs/FrameworkBoundary.md",
-    "sha256": "4f664f60d1fee98b50cbc98494dca0fade0e707660cea92f467f74aab467e0f2",
-    "bytes": 51816,
+    "sha256": "48b918a2af7ea488733238a49b751ebeed8430e45ab4d9733e20f663a3b7207a",
+    "bytes": 51907,
     "line_count": 516,
     "encoding": "utf-8",
     "language": "ko"
@@ -43,7 +43,7 @@
       "kind": "paragraph",
       "start_line": 3,
       "end_line": 6,
-      "raw": "iiGUI는 네이티브 그래픽 인터페이스의 컴포넌트, 배치, 입력, 장면, 접근성과\n렌더링을 제공하는 C++ 프레임워크이다. QtQuick에 대응하는 것은 이 책임 범위이며\nQt API·QML 호환성이나 Qt 구현의 복제는 목표가 아니다. iiGUI는 LVUI 없이도\nC++ 애플리케이션에서 사용할 수 있고 LVUI 타입·컴파일러에 의존하지 않는다.\n"
+      "raw": "iiGUI는 네이티브 그래픽 인터페이스의 컴포넌트, 배치, 입력, 장면, 접근성과\n렌더링을 제공하는 C++ 프레임워크이다. QtQuick에 대응하는 것은 이 책임 범위이며\nQt API·QML 호환성이나 Qt 구현의 복제는 목표가 아니다. iiGUI는 LVUI 없이도\nC++ 애플리케이션에서 사용할 수 있고 LVUI 타입·컴파일러에 의존하지 않는다. `<iiGUI>`는 Qt 키워드 매크로를 보존하여 Qt 헤더 뒤에 포함할 수 있다.\n"
     },
     {
       "id": "b000004",
