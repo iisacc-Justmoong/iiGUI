@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/QtGuiComparison.md",
-    "sha256": "476c66c3ebd7fb488d6f93924376bba5a65f0c4d07d85a3b79cd61b376a88146",
-    "bytes": 4235,
-    "line_count": 49,
+    "sha256": "fcb032fb38ed7bfc2ca8166cb907948783848ec606762fcc1d397316b8a73e82",
+    "bytes": 4626,
+    "line_count": 47,
     "encoding": "utf-8",
     "language": "en"
   },
@@ -68,89 +68,78 @@
     },
     {
       "id": "b000007",
-      "kind": "table",
       "start_line": 13,
-      "end_line": 19,
-      "raw": "| Area | Identified iiGUI limitation | Current source (0.3 base plus working-tree updates) | Remaining difference |\n|---|---|---|---|\n| Platform coverage | Three desktop hosts only; Linux X11 pixel scale fixed at 1 | Same C++23 GPU/host API and HelloGUI source on three desktops; live Xft.dpi logical scale on Linux | Qt supports more targets; direct Wayland, Android, iOS and WASM GUI hosts are absent |\n| Text quality | Windows GDI text; Linux manual UTF-8-prefix wrapping lacked shaping/fallback | DirectWrite/Direct2D and Pango/Cairo retained text layouts; native fallback, bidi, complex-script shaping | Editable text/IME, selection on Windows/Linux, custom-control accessibility and complete input remain absent |\n| Graphic quality | No graphics surface or GPU drawing path | Native sRGB GPU canvas, linear-light gradients and alpha, analytic rounded-edge AA, device-pixel sizing | General paths, images/codecs, rich painting, ICC content, wide gamut/HDR and 3D/compute remain absent |\n| Hardware/resource use | CPU text-only paint, repeated Linux measurement/repaint | Metal, D3D11 or Vulkan native drivers; instanced drawing; retained pipeline/attachment; equal-state suppression; Core-turn coalescing; on-demand GPU allocation | No arbitrary scene graph, partial GPU damage, texture atlas, compute scheduler, threaded renderer or guaranteed device-loss recovery |\n| Observability | No graphics/device information or pixel test path | Selected adapter/API, conservative hardware policy, actual storage/counters, explicit readback quality tests | No Qt-vs-iiGUI benchmark or claimed general performance superiority |\n",
-      "columns": [
-        "Area",
-        "Identified iiGUI limitation",
-        "Current source (0.3 base plus working-tree updates)",
-        "Remaining difference"
-      ],
-      "rows": [
-        [
-          "Platform coverage",
-          "Three desktop hosts only; Linux X11 pixel scale fixed at 1",
-          "Same C++23 GPU/host API and HelloGUI source on three desktops; live Xft.dpi logical scale on Linux",
-          "Qt supports more targets; direct Wayland, Android, iOS and WASM GUI hosts are absent"
-        ],
-        [
-          "Text quality",
-          "Windows GDI text; Linux manual UTF-8-prefix wrapping lacked shaping/fallback",
-          "DirectWrite/Direct2D and Pango/Cairo retained text layouts; native fallback, bidi, complex-script shaping",
-          "Editable text/IME, selection on Windows/Linux, custom-control accessibility and complete input remain absent"
-        ],
-        [
-          "Graphic quality",
-          "No graphics surface or GPU drawing path",
-          "Native sRGB GPU canvas, linear-light gradients and alpha, analytic rounded-edge AA, device-pixel sizing",
-          "General paths, images/codecs, rich painting, ICC content, wide gamut/HDR and 3D/compute remain absent"
-        ],
-        [
-          "Hardware/resource use",
-          "CPU text-only paint, repeated Linux measurement/repaint",
-          "Metal, D3D11 or Vulkan native drivers; instanced drawing; retained pipeline/attachment; equal-state suppression; Core-turn coalescing; on-demand GPU allocation",
-          "No arbitrary scene graph, partial GPU damage, texture atlas, compute scheduler, threaded renderer or guaranteed device-loss recovery"
-        ],
-        [
-          "Observability",
-          "No graphics/device information or pixel test path",
-          "Selected adapter/API, conservative hardware policy, actual storage/counters, explicit readback quality tests",
-          "No Qt-vs-iiGUI benchmark or claimed general performance superiority"
-        ]
+      "end_line": 17,
+      "raw": "- Area: Platform coverage; Identified iiGUI limitation: Three desktop hosts only; Linux X11 pixel scale fixed at 1; Current source (0.3 base plus working-tree updates): Same C++23 GPU/host API and HelloGUI source on three desktops; live Xft.dpi logical scale on Linux; Remaining difference: Qt supports more targets; direct Wayland, Android, iOS and WASM GUI hosts are absent\n- Area: Text quality; Identified iiGUI limitation: Windows GDI text; Linux manual UTF-8-prefix wrapping lacked shaping/fallback; Current source (0.3 base plus working-tree updates): DirectWrite/Direct2D and Pango/Cairo retained text layouts; native fallback, bidi, complex-script shaping; Remaining difference: Editable text/IME, selection on Windows/Linux, custom-control accessibility and complete input remain absent\n- Area: Graphic quality; Identified iiGUI limitation: No graphics surface or GPU drawing path; Current source (0.3 base plus working-tree updates): Native sRGB GPU canvas, linear-light gradients and alpha, analytic rounded-edge AA, device-pixel sizing; Remaining difference: General paths, images/codecs, rich painting, ICC content, wide gamut/HDR and 3D/compute remain absent\n- Area: Hardware/resource use; Identified iiGUI limitation: CPU text-only paint, repeated Linux measurement/repaint; Current source (0.3 base plus working-tree updates): Metal, D3D11 or Vulkan native drivers; instanced drawing; retained pipeline/attachment; equal-state suppression; Core-turn coalescing; on-demand GPU allocation; Remaining difference: No arbitrary scene graph, partial GPU damage, texture atlas, compute scheduler, threaded renderer or guaranteed device-loss recovery\n- Area: Observability; Identified iiGUI limitation: No graphics/device information or pixel test path; Current source (0.3 base plus working-tree updates): Selected adapter/API, conservative hardware policy, actual storage/counters, explicit readback quality tests; Remaining difference: No Qt-vs-iiGUI benchmark or claimed general performance superiority\n",
+      "kind": "list",
+      "items": [
+        {
+          "marker": "-",
+          "text": "Area: Platform coverage; Identified iiGUI limitation: Three desktop hosts only; Linux X11 pixel scale fixed at 1; Current source (0.3 base plus working-tree updates): Same C++23 GPU/host API and HelloGUI source on three desktops; live Xft.dpi logical scale on Linux; Remaining difference: Qt supports more targets; direct Wayland, Android, iOS and WASM GUI hosts are absent",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Area: Text quality; Identified iiGUI limitation: Windows GDI text; Linux manual UTF-8-prefix wrapping lacked shaping/fallback; Current source (0.3 base plus working-tree updates): DirectWrite/Direct2D and Pango/Cairo retained text layouts; native fallback, bidi, complex-script shaping; Remaining difference: Editable text/IME, selection on Windows/Linux, custom-control accessibility and complete input remain absent",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Area: Graphic quality; Identified iiGUI limitation: No graphics surface or GPU drawing path; Current source (0.3 base plus working-tree updates): Native sRGB GPU canvas, linear-light gradients and alpha, analytic rounded-edge AA, device-pixel sizing; Remaining difference: General paths, images/codecs, rich painting, ICC content, wide gamut/HDR and 3D/compute remain absent",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Area: Hardware/resource use; Identified iiGUI limitation: CPU text-only paint, repeated Linux measurement/repaint; Current source (0.3 base plus working-tree updates): Metal, D3D11 or Vulkan native drivers; instanced drawing; retained pipeline/attachment; equal-state suppression; Core-turn coalescing; on-demand GPU allocation; Remaining difference: No arbitrary scene graph, partial GPU damage, texture atlas, compute scheduler, threaded renderer or guaranteed device-loss recovery",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Area: Observability; Identified iiGUI limitation: No graphics/device information or pixel test path; Current source (0.3 base plus working-tree updates): Selected adapter/API, conservative hardware policy, actual storage/counters, explicit readback quality tests; Remaining difference: No Qt-vs-iiGUI benchmark or claimed general performance superiority",
+          "checked": null
+        }
       ]
     },
     {
       "id": "b000008",
       "kind": "blank",
-      "start_line": 20,
-      "end_line": 20,
+      "start_line": 18,
+      "end_line": 18,
       "raw": "\n"
     },
     {
       "id": "b000009",
       "kind": "paragraph",
-      "start_line": 21,
-      "end_line": 29,
+      "start_line": 19,
+      "end_line": 27,
       "raw": "The desktop GPU backends deliberately match their platforms' broadly available\nnative interfaces. Metal is the maintained Apple path. D3D11 provides mature\nnative Windows support with flip-model presentation; adding D3D12 command\nmanagement is not required for this small instanced UI workload. The current\nsource uses Vulkan as the common fallback and the Linux default, with checked-in\nSPIR-V and explicit swapchain/fence/semaphore ownership. The narrow\nNativeCanvas boundary allows each implementation to be replaced without native\ntypes entering the public API. New hardware capabilities should be added when\nconcrete drawing requirements justify them.\n"
     },
     {
       "id": "b000010",
       "kind": "blank",
-      "start_line": 30,
-      "end_line": 30,
+      "start_line": 28,
+      "end_line": 28,
       "raw": "\n"
     },
     {
       "id": "b000011",
       "kind": "paragraph",
-      "start_line": 31,
-      "end_line": 35,
+      "start_line": 29,
+      "end_line": 33,
       "raw": "This is a real graphics/resource extension, not a claim that iiGUI replaces\nall of Qt GUI or Qt Quick. It closes the absence of a GPU path and modern text\nlayout on the existing desktop scope. Windows/Linux executable and shader\nexecution must be confirmed on those desktops; cross compilation alone does\nnot establish image quality, DPI behavior or driver compatibility.\n"
     },
     {
       "id": "b000012",
       "kind": "blank",
-      "start_line": 36,
-      "end_line": 36,
+      "start_line": 34,
+      "end_line": 34,
       "raw": "\n"
     },
     {
       "id": "b000013",
       "kind": "heading",
-      "start_line": 37,
-      "end_line": 37,
+      "start_line": 35,
+      "end_line": 35,
       "raw": "## Primary references\n",
       "level": 2,
       "title": "Primary references"
@@ -158,15 +147,15 @@
     {
       "id": "b000014",
       "kind": "blank",
-      "start_line": 38,
-      "end_line": 38,
+      "start_line": 36,
+      "end_line": 36,
       "raw": "\n"
     },
     {
       "id": "b000015",
       "kind": "list",
-      "start_line": 39,
-      "end_line": 49,
+      "start_line": 37,
+      "end_line": 47,
       "raw": "- [Qt GUI overview](https://doc.qt.io/qt-6/qtgui-overview.html)\n- [Qt supported platforms](https://doc.qt.io/qt-6/supported-platforms.html)\n- [Qt high DPI](https://doc.qt.io/qt-6/highdpi.html)\n- [Qt GUI RHI window example](https://doc.qt.io/qt-6/qtgui-rhiwindow-example.html)\n- [Qt Quick scene graph](https://doc.qt.io/qt-6/qtquick-visualcanvas-scenegraph.html)\n- [Qt backing store](https://doc.qt.io/qt-6/qbackingstore.html)\n- [Apple CAMetalLayer](https://developer.apple.com/documentation/quartzcore/cametallayer)\n- [Direct2D resource/render targets](https://learn.microsoft.com/en-us/windows/win32/direct2d/render-targets-overview)\n- [DXGI sRGB resource/view conversion](https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/converting-data-color-space)\n- [Pango architecture](https://www.gtk.org/docs/architecture/pango/)\n- [OpenGL ES 3 specification](https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf)\n",
       "items": [
         {
@@ -242,7 +231,7 @@
       "level": 2,
       "title": "Primary references",
       "anchor": "primary-references",
-      "start_line": 37
+      "start_line": 35
     }
   ],
   "indexes": {
@@ -256,21 +245,21 @@
       },
       {
         "block_id": "b000009",
-        "line": 24,
+        "line": 22,
         "text": "management is not required for this small instanced UI workload. The current",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000009",
-        "line": 28,
+        "line": 26,
         "text": "types entering the public API. New hardware capabilities should be added when",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000011",
-        "line": 34,
+        "line": 32,
         "text": "execution must be confirmed on those desktops; cross compilation alone does",
         "basis": "lexical_match",
         "context": "paragraph"
@@ -283,122 +272,80 @@
         "label": "Qt GUI overview",
         "target": "https://doc.qt.io/qt-6/qtgui-overview.html",
         "kind": "external",
-        "line": 39
+        "line": 37
       },
       {
         "block_id": "b000015",
         "label": "Qt supported platforms",
         "target": "https://doc.qt.io/qt-6/supported-platforms.html",
         "kind": "external",
-        "line": 40
+        "line": 38
       },
       {
         "block_id": "b000015",
         "label": "Qt high DPI",
         "target": "https://doc.qt.io/qt-6/highdpi.html",
         "kind": "external",
-        "line": 41
+        "line": 39
       },
       {
         "block_id": "b000015",
         "label": "Qt GUI RHI window example",
         "target": "https://doc.qt.io/qt-6/qtgui-rhiwindow-example.html",
         "kind": "external",
-        "line": 42
+        "line": 40
       },
       {
         "block_id": "b000015",
         "label": "Qt Quick scene graph",
         "target": "https://doc.qt.io/qt-6/qtquick-visualcanvas-scenegraph.html",
         "kind": "external",
-        "line": 43
+        "line": 41
       },
       {
         "block_id": "b000015",
         "label": "Qt backing store",
         "target": "https://doc.qt.io/qt-6/qbackingstore.html",
         "kind": "external",
-        "line": 44
+        "line": 42
       },
       {
         "block_id": "b000015",
         "label": "Apple CAMetalLayer",
         "target": "https://developer.apple.com/documentation/quartzcore/cametallayer",
         "kind": "external",
-        "line": 45
+        "line": 43
       },
       {
         "block_id": "b000015",
         "label": "Direct2D resource/render targets",
         "target": "https://learn.microsoft.com/en-us/windows/win32/direct2d/render-targets-overview",
         "kind": "external",
-        "line": 46
+        "line": 44
       },
       {
         "block_id": "b000015",
         "label": "DXGI sRGB resource/view conversion",
         "target": "https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/converting-data-color-space",
         "kind": "external",
-        "line": 47
+        "line": 45
       },
       {
         "block_id": "b000015",
         "label": "Pango architecture",
         "target": "https://www.gtk.org/docs/architecture/pango/",
         "kind": "external",
-        "line": 48
+        "line": 46
       },
       {
         "block_id": "b000015",
         "label": "OpenGL ES 3 specification",
         "target": "https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf",
         "kind": "external",
-        "line": 49
+        "line": 47
       }
     ],
-    "tables": [
-      {
-        "block_id": "b000007",
-        "columns": [
-          "Area",
-          "Identified iiGUI limitation",
-          "Current source (0.3 base plus working-tree updates)",
-          "Remaining difference"
-        ],
-        "rows": [
-          [
-            "Platform coverage",
-            "Three desktop hosts only; Linux X11 pixel scale fixed at 1",
-            "Same C++23 GPU/host API and HelloGUI source on three desktops; live Xft.dpi logical scale on Linux",
-            "Qt supports more targets; direct Wayland, Android, iOS and WASM GUI hosts are absent"
-          ],
-          [
-            "Text quality",
-            "Windows GDI text; Linux manual UTF-8-prefix wrapping lacked shaping/fallback",
-            "DirectWrite/Direct2D and Pango/Cairo retained text layouts; native fallback, bidi, complex-script shaping",
-            "Editable text/IME, selection on Windows/Linux, custom-control accessibility and complete input remain absent"
-          ],
-          [
-            "Graphic quality",
-            "No graphics surface or GPU drawing path",
-            "Native sRGB GPU canvas, linear-light gradients and alpha, analytic rounded-edge AA, device-pixel sizing",
-            "General paths, images/codecs, rich painting, ICC content, wide gamut/HDR and 3D/compute remain absent"
-          ],
-          [
-            "Hardware/resource use",
-            "CPU text-only paint, repeated Linux measurement/repaint",
-            "Metal, D3D11 or Vulkan native drivers; instanced drawing; retained pipeline/attachment; equal-state suppression; Core-turn coalescing; on-demand GPU allocation",
-            "No arbitrary scene graph, partial GPU damage, texture atlas, compute scheduler, threaded renderer or guaranteed device-loss recovery"
-          ],
-          [
-            "Observability",
-            "No graphics/device information or pixel test path",
-            "Selected adapter/API, conservative hardware policy, actual storage/counters, explicit readback quality tests",
-            "No Qt-vs-iiGUI benchmark or claimed general performance superiority"
-          ]
-        ]
-      }
-    ]
+    "tables": []
   },
   "provenance": {
     "generator": "workspace-docs",

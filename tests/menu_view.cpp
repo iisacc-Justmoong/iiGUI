@@ -1,5 +1,6 @@
 #include <iiGUI/NativeMenuView.h>
 #include <iiGUI/WidgetState.h>
+#include <array>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -112,10 +113,73 @@ void popup_policy_reaches_embedded_content() {
     require(clicks==1,"The embedded popup action lost its click");
     tree->close();
 }
+
+// Activating a keep-open item must retire a previously open sibling submenu.
+void activation_retires_sibling_submenu() {
+    using Menu=ii::gui::BasicNativeMenu<Policy>;
+    auto tree=std::make_shared<detail::WidgetState>([](ii::runtime::Task task){task();});
+    auto host=take(tree->content_host({},"host",{320,180}));std::optional<Menu> menu;
+    std::array<Activation,2> activations;bool submenu_open=false;int closed=0,clicked=0;
+    good(host.set_content([&](WidgetBuilder& builder)->Result<void>{
+        menu=take(Menu::create(builder,{},"menu",{}));
+        for(std::size_t index=0;index<2;++index){
+            const auto row=take(builder.action_surface(menu->content_root(),"item-"+std::to_string(index),{.text="Item"}));
+            ItemPort port;
+            port.present=[](Presentation)->Result<void>{return {};};
+            port.activated=[&,index](Activation value)->Result<void>{activations[index]=std::move(value);return {};};
+            port.changed=[](std::function<Result<void>()>)->Result<void>{return {};};
+            port.entry=[index]()->Result<MenuEntry>{return MenuEntry{.label="Item",.kind=index==0?MenuEntryKind::submenu:MenuEntryKind::action,.close_on_trigger=false};};
+            port.snapshot=[row]{return row.snapshot();};port.focus=[row]{return row.focus();};
+            port.open_submenu=[]()->Result<bool>{return false;};port.parent_close=[](ClosePlan)->Result<void>{return {};};
+            port.retired=[] {return false;};port.submenu_open=[&]()->Result<bool>{return submenu_open;};
+            port.close_submenu=[&,index]()->Result<void>{if(index==0&&submenu_open){submenu_open=false;++closed;}return {};};
+            port.widget=[row]()->Result<Widget>{return row;};
+            good(menu->register_item(std::move(port)));
+        }
+        return menu->finalize();
+    }));
+    good(menu->root().open_at(0,0));
+    activations[0]([&]{submenu_open=true;});
+    require(submenu_open,"The submenu fixture did not open");
+    activations[1]([&]{++clicked;});
+    require(!submenu_open&&closed==1&&clicked==1&&take(menu->root().snapshot()).opened,
+            "Activating a keep-open item left its sibling submenu alive");
+    tree->close();
+}
+
+// Menu content created by the open callback still receives initial focus.
+void opened_content_receives_focus() {
+    using Menu=ii::gui::BasicNativeMenu<Policy>;
+    auto tree=std::make_shared<detail::WidgetState>([](ii::runtime::Task task){task();});
+    auto host=take(tree->content_host({},"host",{320,180}));
+    std::optional<Menu> menu;Widget section_host,row;SectionPort section;ItemPort staged;
+    good(host.set_content([&](WidgetBuilder& builder)->Result<void>{
+        menu=take(Menu::create(builder,{},"menu",{},Callbacks{.opened=[&]{
+            good(section_host.set_content([&](WidgetBuilder& content)->Result<void>{
+                row=take(content.action_surface({},"dynamic-item",{.text="Dynamic"}));
+                staged.present=[](Presentation)->Result<void>{return {};};
+                staged.activated=[](Activation)->Result<void>{return {};};
+                staged.changed=[](std::function<Result<void>()>)->Result<void>{return {};};
+                staged.entry=[]()->Result<MenuEntry>{return MenuEntry{.label="Dynamic",.kind=MenuEntryKind::action};};
+                staged.snapshot=[&]{return row.snapshot();};staged.focus=[&]{return row.focus();};
+                staged.open_submenu=[]()->Result<bool>{return false;};
+                staged.parent_close=[](ClosePlan)->Result<void>{return {};};staged.retired=[] {return false;};
+                staged.widget=[&]()->Result<Widget>{return row;};return {};
+            },[&]{return section({staged});}));
+        }}));
+        section_host=take(builder.content_host(menu->content_root(),"section",{}));
+        section=take(menu->register_section(section_host));return menu->finalize();
+    }));
+    good(menu->root().open_at(0,0));
+    require(take(row.snapshot()).focused,"Items created on menu opening did not receive initial focus");
+    tree->close();
+}
 }
 int main(){
     context_menu_uses_stable_item_appearance();
     popup_policy_reaches_embedded_content();
+    activation_retires_sibling_submenu();
+    opened_content_receives_focus();
     using Menu=ii::gui::BasicNativeMenu<Policy>;
     auto tree=std::make_shared<ii::gui::detail::WidgetState>([](ii::runtime::Task task){task();});
     auto host=take(tree->content_host({},"host",{320,100}));std::optional<Menu> menu;

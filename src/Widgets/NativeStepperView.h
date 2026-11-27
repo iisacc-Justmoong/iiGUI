@@ -67,7 +67,7 @@ class BasicNativeStepper final {
         try{
             auto drawing=std::make_shared<ii::gui::WidgetDrawing>();const auto width=float(view.size.width),height=float(view.size.height);
             if(width<=0||height<=0)return std::shared_ptr<const ii::gui::WidgetDrawing>(std::move(drawing));
-            const auto appearance=state->model.visual({.enabled=view.enabled,.hovered=state->hovered,.pressed=state->tracking&&state->hovered,.focused=view.focused});
+            const auto appearance=state->model.visual({.enabled=view.enabled,.hovered=state->hovered,.pressed=state->tracking&&state->hovered,.focused=(view.focused&&view.focus_visible)});
             const auto radius=float((std::min)({state->model.configuration().corner_radius,double(width)/2,double(height)/2}));
             if(appearance.background.alpha>0){const auto fill=color(appearance.background);drawing->panels.push_back({{0,0,width,height},fill,fill,radius});}
             if(appearance.focused){const auto focus=color(appearance.focus);drawing->panels.push_back({{0,0,width,height},focus,focus,radius,float((std::min)({1.5,double(width)/2,double(height)/2}))});}

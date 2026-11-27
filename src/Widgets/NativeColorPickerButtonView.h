@@ -75,7 +75,7 @@ class BasicNativeColorPickerButton final {
     [[nodiscard]] static ii::core::Result<std::shared_ptr<const ii::gui::WidgetDrawing>> paint(const Snapshot& value,const ii::gui::WidgetPaintState& input){
         try{
             auto geometry=value->model.geometry(input.size.width,input.size.height);if(!geometry)return ii::core::fail(ii::core::ErrorCode::invalid_argument,"Invalid color button paint extent");
-            const auto visual=value->model.visual({input.enabled,input.hovered,input.pressed,input.focused});
+            const auto visual=value->model.visual({input.enabled,input.hovered,input.pressed,(input.focused&&input.focus_visible)});
             auto drawing=std::make_shared<ii::gui::WidgetDrawing>();
             const auto rect=[](ColorPickerButtonRect r){return ii::gui::Rect{float(r.x),float(r.y),float(r.width),float(r.height)};};
             if(geometry->surface.width>0&&geometry->surface.height>0){auto background=linear(visual.background,visual.opacity);

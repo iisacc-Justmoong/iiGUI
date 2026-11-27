@@ -11,6 +11,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -87,9 +88,16 @@ public:
     }
 
     // Draw one clipped cell without reading a widget or invoking an icon provider.
+    // The final arguments preserve the earlier indicator/budget form and the
+    // newer weight/indicator/budget form through one execution entry point.
+    template<class... Arguments> requires(sizeof...(Arguments)==2||sizeof...(Arguments)==3)
     [[nodiscard]] ii::core::Result<void> draw(ii::gui::WidgetDrawing& drawing,std::size_t index,std::string_view text,
             double offset,double extent,double row_height,const ii::gui::WidgetPaintState& view,ii::gui::Color ink,
-            double font_size,double line_height,unsigned font_weight,double indicator,std::size_t budget)const{
+            double font_size,double line_height,Arguments... arguments)const{
+        const auto values=std::tuple{arguments...};
+        unsigned font_weight=500;double indicator=0;std::size_t budget=0;
+        if constexpr(sizeof...(Arguments)==2){indicator=std::get<0>(values);budget=std::get<1>(values);}
+        else{font_weight=std::get<0>(values);indicator=std::get<1>(values);budget=std::get<2>(values);}
         try{
             if(index>=columns_.size())return ii::core::fail(ii::core::ErrorCode::out_of_range,"Table header presentation index is stale");
             const auto& style=columns_[index];const auto left=(std::max)(0.,offset),right=(std::min)(view.size.width,offset+extent);

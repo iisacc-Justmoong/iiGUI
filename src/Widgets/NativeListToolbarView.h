@@ -95,7 +95,7 @@ class BasicNativeListToolbar final {
         if (state.enabled && (state.hovered || state.pressed) && side > 0 && background.alpha > 0)
             drawing->panels.push_back({{0, 0, float(state.size.width), float(state.size.height)}, background, background,
                                        float((std::min)(c.corner_radius, side / 2))});
-        if (state.enabled && state.focused && side > 0) {
+        if (state.enabled && (state.focused&&state.focus_visible) && side > 0) {
             const auto focus = color(c.palette.focus);
             drawing->panels.push_back({{0, 0, float(state.size.width), float(state.size.height)}, focus, focus,
                                        float((std::min)(c.corner_radius, side / 2)), 1.5f});

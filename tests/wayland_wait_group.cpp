@@ -15,10 +15,11 @@ template<class Exception, class F> bool throws(F&& callback) {
 }
 struct Source final : WaylandWaitSource {
     std::string name;
-    int fd, deadline = -1, transfer = -1;
+    int fd, deadline = -1, transfer = -1, incoming = -1;
     bool blocked = false, fail_prepare = false, fail_flush = false, fail_read = false;
     int prepared = 0, read = 0, cancelled = 0, dispatched = 0, flushed = 0;
     std::vector<std::pair<int, bool>> transfers;
+    std::vector<std::pair<int, bool>> reads;
     std::vector<std::string>* events;
     Source(std::string value, int descriptor, std::vector<std::string>& log)
         : name(std::move(value)), fd(descriptor), events(&log) {}
@@ -41,6 +42,10 @@ struct Source final : WaylandWaitSource {
         if (transfer >= 0) descriptors.push_back({.fd=transfer, .write=true});
     }
     void writable(int descriptor, bool error) override { transfers.emplace_back(descriptor, error); }
+    void append_readable(std::vector<WaylandWaitFd>& descriptors) const override {
+        if (incoming >= 0) descriptors.push_back({.fd=incoming, .read=true});
+    }
+    void readable(int descriptor, bool error) override { reads.emplace_back(descriptor, error); }
     void read_events() override {
         ++read; --prepared; events->push_back(name + ":read");
         if (fail_read) throw std::runtime_error("read failed");
@@ -88,6 +93,19 @@ void transfers_only_receive_readiness_or_error() {
     });
     check(a.transfers.empty() && b.transfers == std::vector<std::pair<int,bool>>{{21,true}},
           "Transfer failure was not routed to its owner");
+}
+
+void incoming_transfers_receive_readiness_and_hangup() {
+    std::vector<std::string> events;
+    Source a("a", 10, events), b("b", 11, events);
+    a.incoming = 22; b.incoming = 23;
+    std::vector<WaylandWaitSource*> sources{&a, &b};
+    wait_wayland(sources, 5, -1, [](auto fds, int) {
+        for (auto& fd : fds) if (fd.fd == 22) { check(fd.read, "incoming transfer was not polled for read"); fd.readable = true; fd.error = true; }
+        return true;
+    });
+    check(a.reads == std::vector<std::pair<int,bool>>{{22,true}} && b.reads.empty(),
+          "incoming readiness and hangup were not sent to their owner");
 }
 
 void transfer_deadlines_do_not_introduce_periodic_wakes() {
@@ -141,6 +159,6 @@ void invalid_sources_and_disconnects_are_rejected() {
 } // namespace
 
 int main() {
-    try { multiplexes_readiness_and_deadlines(); transfers_only_receive_readiness_or_error(); transfer_deadlines_do_not_introduce_periodic_wakes(); failures_and_interruptions_cancel_every_prepared_read(); invalid_sources_and_disconnects_are_rejected(); }
+    try { multiplexes_readiness_and_deadlines(); transfers_only_receive_readiness_or_error(); incoming_transfers_receive_readiness_and_hangup(); transfer_deadlines_do_not_introduce_periodic_wakes(); failures_and_interruptions_cancel_every_prepared_read(); invalid_sources_and_disconnects_are_rejected(); }
     catch (const std::exception& error) { std::fprintf(stderr, "%s\n", error.what()); return 1; }
 }

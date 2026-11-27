@@ -84,7 +84,8 @@ class BasicNativeMenu final {
     [[nodiscard]] static ii::gui::PopoverOptions popup_options(const MenuConfiguration& c,const MenuLayout& extent){
         ii::gui::PopoverOptions value;value.width=extent.width;value.height=(std::max)(1.,extent.height);value.padding=0;value.margins=c.edge_margin;
         value.corner_radius=c.corner_radius;value.surface_opacity=0;value.opaque_base=false;value.fit_to_viewport=true;value.clip_content=true;
-        value.dismiss_on_outside_press=c.dismiss_outside;value.dismiss_on_context_request=c.dismiss_context;value.accessibility_name=c.accessibility_name;return value;
+        value.dismiss_on_outside_press=c.dismiss_outside;value.dismiss_on_context_request=c.dismiss_context;value.accessibility_name=c.accessibility_name;
+        value.menu_exclusive=true;return value;
     }
     [[nodiscard]] static ii::gui::Color linear(StyleColor c)noexcept{
         const auto channel=[](double v){return v<=.04045?v/12.92:std::pow((v+.055)/1.055,2.4);};
@@ -178,13 +179,21 @@ class BasicNativeMenu final {
         try{
             if(state->interaction_revision==(std::numeric_limits<std::uint64_t>::max)()){
                 state->failure=ii::core::Error{ii::core::ErrorCode::out_of_range,"Menu interaction revision exhausted"};return;}
-            ++state->interaction_revision;
+            const auto interaction=++state->interaction_revision;
             auto popup=state->root.snapshot();if(!popup||!popup->opened){state->failure=ii::core::Error{ii::core::ErrorCode::closed,"Menu is closed"};return;}
             if(!state->model.is_open()){auto opened=state->model.open();if(!opened){state->failure=convert(opened.error());return;}}
             const auto entry=std::ranges::find_if(state->entries,[&](const auto& value){return value.id==id;});
             if(entry==state->entries.end()){state->failure=ii::core::Error{ii::core::ErrorCode::closed,"Menu item retired"};return;}
             const auto index=std::size_t(entry-state->entries.begin());auto plan=state->model.prepare_activation(index);
             if(!plan){state->failure=convert(plan.error());return;}
+            const auto revision=state->revision,epoch=state->model.epoch();
+            const auto siblings=state->entries;
+            for(const auto& sibling:siblings){
+                if(sibling.id==id||!sibling.port.close_submenu||(sibling.port.retired&&sibling.port.retired()))continue;
+                if(auto closed=sibling.port.close_submenu();!closed){state->failure=closed.error();return;}
+                if(!state->live||state->revision!=revision||state->model.epoch()!=epoch||state->interaction_revision!=interaction)return;
+                if(sibling.port.submenu_open){auto reopened=sibling.port.submenu_open();if(!reopened){state->failure=reopened.error();return;}if(*reopened)return;}
+            }
             if(child)child();if(!state->live)return;
             auto still=state->root.snapshot();if(!still||!still->opened)return;
             auto triggered=state->callbacks.triggered;if(triggered)triggered(int(index));if(!state->live)return;
@@ -428,7 +437,16 @@ public:
                 if(selected<0)for(std::size_t i=0;i<value->model.entries().size();++i){const auto& entry=value->model.entries()[i];
                     if(entry.visible&&entry.enabled&&entry.kind!=MenuEntryKind::divider&&entry.state!=MenuEntryState::inactive){selected=int(i);break;}}
                 if(selected>=0&&std::size_t(selected)<value->entries.size())if(auto focused=value->entries[std::size_t(selected)].port.focus();!focused){value->failure=focused.error();return;}
-                if(!value->live)return;current=value->root.snapshot();if(!current||!current->opened)return;auto callback=value->callbacks.opened;if(callback)callback();}};
+                if(!value->live)return;current=value->root.snapshot();if(!current||!current->opened)return;
+                const auto epoch=value->model.epoch();auto callback=value->callbacks.opened;if(callback)callback();
+                // An opened callback can publish the first dynamic items. Focus
+                // that generation only if the same menu activation is still open.
+                if(selected>=0||!value->live||!value->model.is_open()||value->model.epoch()!=epoch)return;
+                current=value->root.snapshot();if(!current||!current->opened)return;
+                selected=value->model.selected_index();
+                if(selected<0)for(std::size_t i=0;i<value->model.entries().size();++i){const auto& entry=value->model.entries()[i];
+                    if(entry.visible&&entry.enabled&&entry.kind!=MenuEntryKind::divider&&entry.state!=MenuEntryState::inactive){selected=int(i);break;}}
+                if(selected>=0&&std::size_t(selected)<value->entries.size())if(auto focused=value->entries[std::size_t(selected)].port.focus();!focused)value->failure=focused.error();}};
             auto closed=[weak]{if(auto value=weak.lock();value&&value->live){Activity activity(value);auto current=value->root.snapshot();if(!current||current->opened)return;
                 auto result=value->model.close();if(!result){value->failure=convert(result.error());return;}value->parent_close={};value->subordinate=false;auto callback=value->callbacks.closed;if(callback)callback();}};
             auto canceled=[weak]{if(auto value=weak.lock();value&&value->live){Activity activity(value);auto callback=value->callbacks.canceled;if(callback)callback();}};

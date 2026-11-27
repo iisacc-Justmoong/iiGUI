@@ -15,6 +15,7 @@
 #include <iiGUI/AtSpiHost.h>
 #include <iiGUI/WidgetSurface.h>
 #include <iiGUI/DesktopCommon.h>
+#include <iiGUI/CanvasClipboard.h>
 #include <iiGUI/NativeDesktop_p.hpp>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -107,6 +108,7 @@ struct Host::Impl {
     bool draining = false, opened_delivered = false, accessibility_layout_pending = false;
     Display* display = nullptr;
     Window window = 0;
+    X11ClipboardEndpoint clipboard_handle;
     int screen = 0;
     Atom protocols = None, delete_window = None, utf8 = None, title_atom = None, resources = None, active_window_atom = None;
     bool text_dirty = true;
@@ -650,6 +652,13 @@ namespace ii::gui {
 core::Result<void> Host::show_external(HostCallbacks){if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"External host requires its owner thread");return core::fail(core::ErrorCode::unsupported,"External event-loop hosting is not implemented on X11");}
 core::Result<void> Host::attach_external(void*,HostCallbacks){if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"External host requires its owner thread");return core::fail(core::ErrorCode::unsupported,"External surface hosting is not implemented on X11");}
 core::Result<void> Host::external_parent_resized(){if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"External host requires its owner thread");return core::fail(core::ErrorCode::unsupported,"External surface hosting is not implemented on X11");}
+#if defined(__linux__) && !defined(__ANDROID__)
+core::Result<void*> Host::clipboard_endpoint(){
+    if(auto ready=impl_->ready();!ready)return std::unexpected(ready.error());
+    auto* primary=impl_->primary_host();primary->clipboard_handle={primary->display,std::uintptr_t(primary->window)};
+    return static_cast<void*>(&primary->clipboard_handle);
+}
+#endif
 core::Result<void> Host::show(Host& parent,HostCallbacks callbacks){
     if(!is_ui_thread()||!parent.is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Native windows require the UI owner thread");
     if(this==&parent||impl_->application_driver)return core::fail(core::ErrorCode::invalid_argument,"A secondary window cannot be an application driver");

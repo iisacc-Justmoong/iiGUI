@@ -85,7 +85,7 @@ template<class Policy>class BasicNativeTab final {
     [[nodiscard]] static ii::core::Result<std::shared_ptr<const ii::gui::WidgetDrawing>> paint(
             const Snapshot& snapshot,const ii::gui::WidgetPaintState& state){
         try{
-            const auto& c=snapshot->model.configuration();const auto visual=snapshot->model.visual({state.enabled,state.hovered,state.pressed,state.focused});
+            const auto& c=snapshot->model.configuration();const auto visual=snapshot->model.visual({state.enabled,state.hovered,state.pressed,(state.focused&&state.focus_visible)});
             const auto measure=[&](const std::string& text)->ii::core::Result<ii::gui::TextMetrics>{
                 return ii::gui::measure_text_layout({.text=text,.font_size=float(c.font_size),.font_weight=c.font_weight,
                     .font_family=state.font_family,.line_height=float(c.line_height),.elide_right=true});};

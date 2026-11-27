@@ -10,6 +10,8 @@
 #include <utility>
 #include <vector>
 
+#define IIGUI_MATERIAL_DYNAMIC_EDGE_API 1
+
 namespace ii::gui {
 // Rasterization and cache ownership are independent of the authored material policy.
 template<class Policy>
@@ -22,7 +24,7 @@ class BasicMaterialGradient final {
     };
     struct ColorKey final {
         Key geometry;
-        double red,green,blue;
+        double red,green,blue,edge_red,edge_green,edge_blue;
         friend bool operator==(const ColorKey&,const ColorKey&)=default;
     };
     struct BasisPixel final {std::uint16_t primary,edge,alpha;};
@@ -83,10 +85,19 @@ public:
             const auto style=material.resolved();const auto accent=material.displayed_primary();
             if((style.intense_opacity==0&&style.faint_opacity==0)||accent.alpha==0)
                 return std::shared_ptr<const ii::gui::RasterImage>{};
+            // Policies may derive the edge from this material; older policies
+            // keep their authored constant and remain source-compatible.
+            const std::array<double,3> edge=[&]{
+                if constexpr(requires { Policy::edge_color(material); }) return Policy::edge_color(material);
+                else return Policy::edge_rgb;
+            }();
+            for(const auto channel:edge)
+                if(!std::isfinite(channel)||channel<0||channel>1)
+                    return ii::core::fail(ii::core::ErrorCode::invalid_argument,"Invalid material gradient edge color");
             const auto full_width=width+2*padding_x,full_height=height+2*padding_y;
             const auto scale=raster_scale(full_width,full_height,backing_scale);
             const Key geometry{width,height,scale,padding_x,padding_y,style.intense_opacity,style.faint_opacity,accent.alpha,Policy::geometry_revision(material)};
-            const ColorKey color{geometry,accent.red,accent.green,accent.blue};
+            const ColorKey color{geometry,accent.red,accent.green,accent.blue,edge[0],edge[1],edge[2]};
             if(color_key_&&*color_key_==color)return color_image_;
             const auto w=(std::max)(1u,static_cast<unsigned>(std::ceil(full_width*scale)));
             const auto h=(std::max)(1u,static_cast<unsigned>(std::ceil(full_height*scale)));
@@ -105,7 +116,7 @@ public:
             for(std::size_t i=0;i<basis_.size();++i){
                 const auto b=basis_[i];if(!b.alpha)continue;
                 for(std::size_t channel=0;channel<3;++channel){
-                    const auto encoded=(primary[channel]*b.primary+Policy::edge_rgb[channel]*b.edge)/b.alpha;
+                    const auto encoded=(primary[channel]*b.primary+edge[channel]*b.edge)/b.alpha;
                     pixels[i*4+channel]=static_cast<std::uint8_t>(std::lround(255*std::clamp(encoded,0.,1.)));
                 }
                 pixels[i*4+3]=static_cast<std::uint8_t>(std::lround(255.*b.alpha/65535.));

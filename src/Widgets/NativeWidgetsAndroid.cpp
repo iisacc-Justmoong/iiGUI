@@ -50,6 +50,23 @@ struct NativeWidgetSurface::Impl final {
         if(e.kind==AndroidSurfaceEventKind::activation){if(!parent.active)lose_focus();if(live)invalidate();if(live&&ime)ime->changed();return true;}
         if(e.kind==AndroidSurfaceEventKind::focus_lost){lose_focus();if(live&&ime)ime->changed();return true;}
         if(e.kind==AndroidSurfaceEventKind::resize){invalidate();return true;}
+        if(e.kind==AndroidSurfaceEventKind::secondary_input){
+            if(!parent.active||!e.secondary)return false;
+            if(e.secondary->kind==AndroidSecondaryWindowEventKind::key){
+                auto frame=android_secondary_keyboard_frame(*e.secondary);if(!frame)return false;
+                AndroidKeyboardMap map;
+                return keyboard.input(*frame,*this,[&](std::uint32_t accent,std::uint32_t character){return map.combine(accent,character);});
+            }
+            if(e.secondary->kind!=AndroidSecondaryWindowEventKind::pointer)return false;
+            auto frame=android_secondary_pointer_frame(*e.secondary,parent.scale);if(!frame)return false;
+            if(frame->action==AndroidPointerAction::down||frame->action==AndroidPointerAction::secondary_down){
+                keyboard.reset();if(callbacks.touch_begin)callbacks.touch_begin(frame->time);
+            }
+            if(!dispatch_android_pointer(pointer,pointer.translate(*frame),[&](WidgetInput input){deliver(std::move(input));return live;}))return true;
+            if((frame->action==AndroidPointerAction::cancel||frame->canceled)&&callbacks.touch_cancel)callbacks.touch_cancel();
+            else if(frame->action==AndroidPointerAction::up&&callbacks.touch_end)callbacks.touch_end(frame->time);
+            return true;
+        }
         if(!e.input)return false;
         if(AInputEvent_getType(e.input)==AINPUT_EVENT_TYPE_KEY){
             if(!parent.active)return false;
@@ -77,7 +94,7 @@ NativeWidgetSurface::NativeWidgetSurface(void* parent,WidgetSurfaceCallbacks cal
         .input=[weak](WidgetInput event)->core::Result<void>{auto state=weak.lock();if(!state||!state->live||!state->parent.active||!state->callbacks.text_service)return core::fail(core::ErrorCode::closed,"Android text surface closed");return state->callbacks.text_service(std::move(event));}
     };
     const auto sender=impl_->parent.sender;
-    impl_->ime=AndroidIme::create(std::move(host),[sender](runtime::Task task){return bool(sender.post(std::move(task)));});
+    impl_->ime=AndroidIme::create(std::move(host),[sender](runtime::Task task){return bool(sender.post(std::move(task)));},impl_->parent.ime_parent);
 }
 NativeWidgetSurface::~NativeWidgetSurface(){impl_->live=false;if(impl_->ime)impl_->ime->close();}
 void NativeWidgetSurface::invalidate(){impl_->invalidate();}

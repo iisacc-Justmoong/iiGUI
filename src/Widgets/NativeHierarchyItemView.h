@@ -85,7 +85,7 @@ template<class Policy>class BasicNativeHierarchyItem final {
             const auto geometry = prepared->model.geometry(state.size.width, state.size.height);
             if (!geometry) return ii::core::fail(ii::core::ErrorCode::invalid_argument, "Invalid hierarchy item extent");
             const auto& c = prepared->model.configuration();
-            const auto visual = prepared->model.visual({state.hovered, state.pressed, state.focused});
+            const auto visual = prepared->model.visual({state.hovered, state.pressed, (state.focused&&state.focus_visible)});
             auto result = std::make_shared<ii::gui::WidgetDrawing>();
             const auto background = linear(visual.background), focus = linear(visual.focus), ink = linear(visual.text);
             const auto radius = float((std::min)({c.corner_radius, state.size.width / 2, state.size.height / 2}));
@@ -107,7 +107,7 @@ template<class Policy>class BasicNativeHierarchyItem final {
             const Snapshot& prepared, const ii::gui::WidgetPaintState& state) {
         try {
             auto result = std::make_shared<ii::gui::WidgetDrawing>();
-            if (state.enabled && state.focused) {
+            if (state.enabled && (state.focused&&state.focus_visible)) {
                 const auto focus = linear(prepared->model.configuration().palette.focus);
                 result->panels.push_back({{0, 0, float(state.size.width), float(state.size.height)}, focus, focus, float(Policy::chevron_focus_radius), float(Policy::focus_stroke)});
             }

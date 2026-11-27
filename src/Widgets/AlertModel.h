@@ -11,13 +11,15 @@
 namespace ii::gui {
 enum class AlertShape { rounded, cylinder };
 struct AlertPalette final {
-    WidgetColor frame{},backdrop{},border{},title{},description{};
+    WidgetColor frame{},backdrop{},border{},title{},description{},divider{};
     friend bool operator==(const AlertPalette&,const AlertPalette&)=default;
 };
 struct AlertLayoutMetrics final {
     double action_horizontal_inset=24,action_gap=14,action_height=56,tertiary_action_height=44;
     double three_top_spacing=18,three_bottom_spacing=18,action_vertical_gap=12,two_top_spacing=28,bottom_spacing=32;
     double rounded_radius_fraction=.4;
+    // The separator is independent of the card's border width.
+    double divider_thickness=1;
     friend bool operator==(const AlertLayoutMetrics&,const AlertLayoutMetrics&)=default;
 };
 
@@ -46,7 +48,7 @@ struct AlertAction final {
     std::string_view text;bool visible=false,enabled=false,destructive=false;
     ButtonTone tone=ButtonTone::normal;
 };
-struct AlertLayout final {AlertRect frame,icon,title,description;std::array<AlertRect,3> actions;double radius=0;};
+struct AlertLayout final {AlertRect frame,icon,title,description,divider;std::array<AlertRect,3> actions;double radius=0;};
 struct DefaultAlertModelPolicy final {
     using Configuration=AlertConfiguration;using Shape=AlertShape;using Rect=AlertRect;
     using Action=AlertAction;using Layout=AlertLayout;using Tone=ButtonTone;
@@ -77,7 +79,8 @@ public:
         if(!Policy::valid_text(value.fallback_action)||!range(m.action_horizontal_inset,0,8192)||!range(m.action_gap,0,8192)||
            !range(m.action_height,1,8192)||!range(m.tertiary_action_height,1,8192)||!range(m.three_top_spacing,0,8192)||
            !range(m.three_bottom_spacing,0,8192)||!range(m.action_vertical_gap,0,8192)||!range(m.two_top_spacing,0,8192)||
-           !range(m.bottom_spacing,0,8192)||!range(m.rounded_radius_fraction,0,.5))return false;
+           !range(m.bottom_spacing,0,8192)||!range(m.rounded_radius_fraction,0,.5)||
+           !range(m.divider_thickness,0,8192))return false;
         if (value.action_count > 3 || !range(value.minimum_width, 0, 8192) ||
             !range(value.maximum_width, 1, 8192) || value.minimum_width > value.maximum_width ||
             !range(value.preferred_width, 1, 8192) || !range(value.side_padding, 0, 8192) ||
@@ -92,7 +95,7 @@ public:
         return (!value.primary_color || Policy::valid_color(*value.primary_color)) &&
                Policy::valid_color(value.palette.frame) && Policy::valid_color(value.palette.backdrop) &&
                Policy::valid_color(value.palette.border) && Policy::valid_color(value.palette.title) &&
-               Policy::valid_color(value.palette.description);
+               Policy::valid_color(value.palette.description) && Policy::valid_color(value.palette.divider);
     }
 
     bool set_configuration(AlertConfiguration value) {
@@ -165,6 +168,11 @@ public:
         }
         y += c.content_bottom;
         const auto& m=c.metrics;
+        // The three-action variant has a full-width divider; the other
+        // variants align it with the copy's horizontal inset.
+        const auto divider_inset = action_count() == 3 ? 0. : (std::min)(c.text_padding, width / 2);
+        result.divider = {divider_inset, y, (std::max)(0., width - 2 * divider_inset), m.divider_thickness};
+        y += m.divider_thickness;
         const auto action_width = (std::max)(0., width - 2*m.action_horizontal_inset);
         const auto action_x = (std::min)(m.action_horizontal_inset, width / 2);
         if (action_count() == 3) {
@@ -184,7 +192,6 @@ public:
             }
             y += m.action_height+m.bottom_spacing;
         }
-        y += c.border_width;
         if (!extent(width) || !extent(y)) return std::nullopt;
         result.frame = {0, 0, width, y};
         const auto short_edge = (std::min)(width, y);

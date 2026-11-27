@@ -67,13 +67,11 @@ iiGUI 0.6.0의 역할색과 역할별 타이포그래피 추가는 값으로 전
 
 ## 플랫폼과 리소스
 
-| 플랫폼 | 조회·등록 경로 |
-|---|---|
-| macOS·iOS | CoreText 가족 목록과 프로세스 범위 글꼴 등록 |
-| Windows 10+ | DirectWrite 시스템·번들 font set을 결합한 공통 collection |
-| Linux | Fontconfig 애플리케이션 글꼴 등록과 Pango font map 갱신 |
-| Android | API 29+ native matcher 또는 구형 시스템 설정에서 기본 가족 식별, 시스템 SFNT 메타데이터 및 APK 자산 |
-| Web | 번들 글꼴의 각 굵기를 FontFace로 등록하고 Canvas 글꼴 선택에 사용 |
+- 플랫폼: macOS·iOS; 조회·등록 경로: CoreText 가족 목록과 프로세스 범위 글꼴 등록
+- 플랫폼: Windows 10+; 조회·등록 경로: DirectWrite 시스템·번들 font set을 결합한 공통 collection
+- 플랫폼: Linux; 조회·등록 경로: Fontconfig 애플리케이션 글꼴 등록과 Pango font map 갱신
+- 플랫폼: Android; 조회·등록 경로: API 29+ native matcher 또는 구형 시스템 설정에서 기본 가족 식별, 시스템 SFNT 메타데이터 및 APK 자산
+- 플랫폼: Web; 조회·등록 경로: 번들 글꼴의 각 굵기를 FontFace로 등록하고 Canvas 글꼴 선택에 사용
 
 Web Canvas의 `sans-serif`, `serif`, `monospace`는 브라우저의 일반 글꼴 계열로
 전달한다. 사용자나 번들이 지정한 글꼴 이름은 CSS 문자열로 이스케이프한다. 텍스트

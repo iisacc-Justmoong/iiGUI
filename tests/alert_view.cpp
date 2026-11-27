@@ -40,6 +40,7 @@ int main(){
     auto host=take(tree->content_host({},"host",{800,600}));
     AlertInput input;input.configuration.show_icon=false;input.configuration.motion_enabled=false;
     input.configuration.title="Notice";input.configuration.action_text={"Apply","Cancel",""};
+    input.configuration.palette.divider={1,0,0,1};
     input.style.title.font_size=26;input.style.title.line_height=26;input.style.title.font_weight=700;
     input.style.description.font_size=13;input.style.description.line_height=13;input.style.description.font_weight=500;
     std::optional<AlertView> alert;std::vector<int> events;
@@ -52,7 +53,22 @@ int main(){
     auto root=alert->root();good(root.open_at(0,0));
     auto primary=take(root.popup_content("alert.action-0"));good(primary.activate());
     require(events==std::vector<int>{1,2},"Alert callback order changed");
-    (void)take(tree->drawing_snapshot({800,600}));const auto initial_height=take(root.snapshot()).bounds.height;
+    const auto painted=take(tree->drawing_snapshot({800,600}));const auto initial=take(root.snapshot()).bounds;
+    const auto initial_height=initial.height;
+    auto divider=take(root.popup_content("alert.divider"));
+    auto line=take(divider.snapshot()).bounds;
+    require(line.width==initial.width-48&&line.height==1&&line.x==initial.x+24,
+            "The two-action alert did not display its inset divider");
+    bool red_line=false;
+    for(const auto& layer:painted.overlays)for(const auto& panel:layer.panels)
+        if(panel.bounds==line&&panel.top.red==1&&panel.top.green==0&&panel.top.blue==0&&panel.top.alpha==1)red_line=true;
+    require(red_line,"The alert divider did not paint its supplied color");
+    auto three=input;three.configuration.action_count=3;
+    good(alert->set_options(three));(void)take(tree->drawing_snapshot({800,600}));
+    line=take(divider.snapshot()).bounds;
+    require(line.width==take(root.snapshot()).bounds.width&&line.x==take(root.snapshot()).bounds.x,
+            "The three-action alert did not extend its divider across the card");
+    good(alert->set_options(input));
     auto tall=input;tall.style.title.line_height=52;good(alert->set_options(tall));
     (void)take(tree->drawing_snapshot({800,600}));
     require(take(root.snapshot()).bounds.height>=initial_height+20,"Alert layout ignored the supplied title line height");

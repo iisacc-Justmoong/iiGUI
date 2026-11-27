@@ -193,7 +193,7 @@ class BasicNativeSlider final {
         return WidgetMotion{.duration=std::chrono::duration_cast<std::chrono::milliseconds>(*duration),.curve=WidgetMotionCurve::out_cubic};
     }
     [[nodiscard]] static ii::core::Result<void> interaction(const std::shared_ptr<State>& state,const ii::gui::WidgetInteraction& value){
-        const auto target=value.enabled&&(value.hovered||value.pressed||value.focused)?1.:0.;
+        const auto target=value.enabled&&(value.hovered||value.pressed||(value.focused&&value.focus_visible))?1.:0.;
         auto policy=motion_policy(state);if(!policy)return std::unexpected(policy.error());
         if(!value.enabled)policy->duration=std::chrono::milliseconds::zero();
         if(!state->ring.retarget({target},*policy,true,ii::runtime::Clock::now()))

@@ -2,9 +2,16 @@
 #include <iiGUI/Desktop.h>
 #include <iiGUI/HostCommon.h>
 #include <set>
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
 namespace ii::gui::detail {
 #ifdef __APPLE__
 IIGUI_EXPORT core::Result<ClipboardContent> read_pasteboard(void*);
+#if TARGET_OS_OSX
+// Read a native drag, preferring file URLs over optional preview data.
+IIGUI_EXPORT core::Result<ClipboardContent> read_drop_pasteboard(void*);
+#endif
 IIGUI_EXPORT core::Result<void> write_pasteboard(void*, const ClipboardContent&);
 #endif
 inline bool valid_external_url(std::string_view value){

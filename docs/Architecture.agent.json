@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/Architecture.md",
-    "sha256": "fb6ae492336ab94db42d78d0387947457072a13cb93f366df68a27e1602e87d7",
-    "bytes": 11882,
-    "line_count": 187,
+    "sha256": "b6030f6c9c201129591ce279246198ab4a5d33d44d5780c6710fc690e9c8867a",
+    "bytes": 11967,
+    "line_count": 185,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -170,87 +170,82 @@
     },
     {
       "id": "b000021",
-      "kind": "table",
       "start_line": 59,
-      "end_line": 63,
-      "raw": "| Backend | Cross-thread wake | Deadline and native dispatch |\n|---|---|---|\n| macOS | Retained CFRunLoopSource and CFRunLoopWakeUp | One-shot CFRunLoopTimer; AppKit dispatch |\n| Windows | Auto-reset event and coalesced private window message | MsgWaitForMultipleObjectsEx for event/input; WM_TIMER killed/rearmed per Core deadline, including native move/size modal loops |\n| Linux | Nonblocking CLOEXEC eventfd; workers never touch Display | poll on the X connection and eventfd with a rounded-up Core deadline; at most 64 native events before another Core turn |\n",
-      "columns": [
-        "Backend",
-        "Cross-thread wake",
-        "Deadline and native dispatch"
-      ],
-      "rows": [
-        [
-          "macOS",
-          "Retained CFRunLoopSource and CFRunLoopWakeUp",
-          "One-shot CFRunLoopTimer; AppKit dispatch"
-        ],
-        [
-          "Windows",
-          "Auto-reset event and coalesced private window message",
-          "MsgWaitForMultipleObjectsEx for event/input; WM_TIMER killed/rearmed per Core deadline, including native move/size modal loops"
-        ],
-        [
-          "Linux",
-          "Nonblocking CLOEXEC eventfd; workers never touch Display",
-          "poll on the X connection and eventfd with a rounded-up Core deadline; at most 64 native events before another Core turn"
-        ]
+      "end_line": 61,
+      "raw": "- Backend: macOS; Cross-thread wake: Retained CFRunLoopSource and CFRunLoopWakeUp; Deadline and native dispatch: One-shot CFRunLoopTimer; AppKit dispatch\n- Backend: Windows; Cross-thread wake: Auto-reset event and coalesced private window message; Deadline and native dispatch: MsgWaitForMultipleObjectsEx for event/input; WM_TIMER killed/rearmed per Core deadline, including native move/size modal loops\n- Backend: Linux; Cross-thread wake: Nonblocking CLOEXEC eventfd; workers never touch Display; Deadline and native dispatch: poll on the X connection and eventfd with a rounded-up Core deadline; at most 64 native events before another Core turn\n",
+      "kind": "list",
+      "items": [
+        {
+          "marker": "-",
+          "text": "Backend: macOS; Cross-thread wake: Retained CFRunLoopSource and CFRunLoopWakeUp; Deadline and native dispatch: One-shot CFRunLoopTimer; AppKit dispatch",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Backend: Windows; Cross-thread wake: Auto-reset event and coalesced private window message; Deadline and native dispatch: MsgWaitForMultipleObjectsEx for event/input; WM_TIMER killed/rearmed per Core deadline, including native move/size modal loops",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Backend: Linux; Cross-thread wake: Nonblocking CLOEXEC eventfd; workers never touch Display; Deadline and native dispatch: poll on the X connection and eventfd with a rounded-up Core deadline; at most 64 native events before another Core turn",
+          "checked": null
+        }
       ]
     },
     {
       "id": "b000022",
       "kind": "blank",
-      "start_line": 64,
-      "end_line": 64,
+      "start_line": 62,
+      "end_line": 62,
       "raw": "\n"
     },
     {
       "id": "b000023",
       "kind": "paragraph",
-      "start_line": 65,
-      "end_line": 68,
+      "start_line": 63,
+      "end_line": 66,
       "raw": "Windows retires the gate's HWND before native destruction and closes its wake\nevent only after the wait loop returns. Linux detaches/closes eventfd under\nthe producer gate lock. There is no permanent frame/polling timer. Windows\nretains OS timer granularity; scheduling is cooperative, not hard real-time.\n"
     },
     {
       "id": "b000024",
       "kind": "blank",
-      "start_line": 69,
-      "end_line": 69,
+      "start_line": 67,
+      "end_line": 67,
       "raw": "\n"
     },
     {
       "id": "b000025",
       "kind": "paragraph",
-      "start_line": 70,
-      "end_line": 73,
+      "start_line": 68,
+      "end_line": 71,
       "raw": "The initial native dispatch calls `opened` after the window has been shown,\nbefore queued application work. Resize callbacks are delivered only after\n`opened` starts. Window changes and all public callbacks execute on the owner\nthread. A SerialQueue alone does not establish that thread affinity.\n"
     },
     {
       "id": "b000026",
       "kind": "blank",
-      "start_line": 74,
-      "end_line": 74,
+      "start_line": 72,
+      "end_line": 72,
       "raw": "\n"
     },
     {
       "id": "b000027",
       "kind": "paragraph",
-      "start_line": 75,
-      "end_line": 79,
+      "start_line": 73,
+      "end_line": 77,
       "raw": "Only GUI scheduling is exposed here. Core I/O reactors can run in their own\nexecution domain and post results to UiExecutor; this release does not adopt\nnative I/O watches into the window-system loop. Long callbacks can delay\nnative input; move blocking computation to Runtime. There is no hard real-time\nguarantee and no automatic rendering/frame loop.\n"
     },
     {
       "id": "b000028",
       "kind": "blank",
-      "start_line": 80,
-      "end_line": 80,
+      "start_line": 78,
+      "end_line": 78,
       "raw": "\n"
     },
     {
       "id": "b000029",
       "kind": "heading",
-      "start_line": 81,
-      "end_line": 81,
+      "start_line": 79,
+      "end_line": 79,
       "raw": "## Window state and shutdown\n",
       "level": 2,
       "title": "Window state and shutdown"
@@ -258,85 +253,85 @@
     {
       "id": "b000030",
       "kind": "blank",
-      "start_line": 82,
-      "end_line": 82,
+      "start_line": 80,
+      "end_line": 80,
       "raw": "\n"
     },
     {
       "id": "b000031",
       "kind": "paragraph",
-      "start_line": 83,
-      "end_line": 100,
+      "start_line": 81,
+      "end_line": 98,
       "raw": "Sizes describe content dimensions. macOS uses AppKit points; Windows uses\n96-DPI logical units and temporarily adopts a per-monitor-v2 DPI context on\nthe owning thread, restoring the previous context at cleanup. WM_DPICHANGED\nupdates logical size and DirectWrite/Direct2D DPI. Linux reads the Xft.dpi\nRESOURCE_MANAGER value (48..384 DPI, otherwise 96), reacts to property changes,\nand uses scaled physical dimensions for Cairo text and the Vulkan canvas. It\nprovides one X11 desktop scale; direct Wayland/per-output fractional scaling\nare not implemented. Pixel\nrounding can produce a sub-unit difference on Windows. Finite positive sizes\nup to 32767 and initial size >= minimum are required. Native resizing updates\ncached size and text layout. UTF-8 is validated before replacement; titles\nreject embedded NUL. Linux uses UTF8_STRING/_NET_WM_NAME and Pango/Cairo;\nWindows uses DirectWrite layouts, retained until text/size/DPI changes.\nBoth support native complex-script shaping, bidirectional layout and font\nfallback; glyph coverage depends on installed fonts. Input-method/editor\nbehavior is outside this read-only display contract. Equal text replacements\navoid paint work; Linux defers/coalesces text damage until a host dispatch.\nDirect2D recreates its text render target on D2DERR_RECREATE_TARGET.\n"
     },
     {
       "id": "b000032",
       "kind": "blank",
-      "start_line": 101,
-      "end_line": 101,
+      "start_line": 99,
+      "end_line": 99,
       "raw": "\n"
     },
     {
       "id": "b000033",
       "kind": "paragraph",
-      "start_line": 102,
-      "end_line": 109,
+      "start_line": 100,
+      "end_line": 107,
       "raw": "The GPU canvas is an explicit native child surface. CanvasState shares\nvalidation/admission/coalescing among the hosts; GPU resources remain private\nand UI-owned. An instanced draw renders ordered panels into a retained sRGB\nattachment; GPU copy/blit presents it without CPU readback. Native resize or\nbacking-scale changes invalidate physical dimensions; expose reuses retained\ncontent. There is no automatic frame timer. The canvas is released before\nthe host destroys its native window/display. See Graphics.md for limits,\nhardware policy, shader math and failure behavior.\n"
     },
     {
       "id": "b000034",
       "kind": "blank",
-      "start_line": 110,
-      "end_line": 110,
+      "start_line": 108,
+      "end_line": 108,
       "raw": "\n"
     },
     {
       "id": "b000035",
       "kind": "paragraph",
-      "start_line": 111,
-      "end_line": 118,
+      "start_line": 109,
+      "end_line": 116,
       "raw": "`request_close()` and the native close button use the same close-veto callback.\nCommand-Q on macOS, Alt-F4 on Windows and WM_DELETE_WINDOW on Linux request\nthis close. No normal close path calls exit().\nOnce accepted, close stops admission, cancels queued Core work, hides the\nwindow, emits `closed` exactly once and stops the native application run.\nCallbacks cannot submit new work after that barrier. The wake source and timer\nare detached before native resources and delegates are released. Late weak\nendpoints reject instead of reviving the host.\n"
     },
     {
       "id": "b000036",
       "kind": "blank",
-      "start_line": 119,
-      "end_line": 119,
+      "start_line": 117,
+      "end_line": 117,
       "raw": "\n"
     },
     {
       "id": "b000037",
       "kind": "paragraph",
-      "start_line": 120,
-      "end_line": 125,
+      "start_line": 118,
+      "end_line": 123,
       "raw": "Callback exceptions are captured and returned as a Core error, with the C++\nexception_ptr when available. They do not unwind across Objective-C/CF callback\nboundaries, Win32 window procedures or native event dispatch. Failure bypasses\na close veto to release the host. Initial native\nsetup failure also cleans partial resources, but does not promise `opened` or\n`closed` notifications for a window that never finished opening.\n"
     },
     {
       "id": "b000038",
       "kind": "blank",
-      "start_line": 126,
-      "end_line": 126,
+      "start_line": 124,
+      "end_line": 124,
       "raw": "\n"
     },
     {
       "id": "b000039",
       "kind": "paragraph",
-      "start_line": 127,
-      "end_line": 130,
+      "start_line": 125,
+      "end_line": 128,
       "raw": "The host does not own background Runtime workers. The application closes its\nown work scopes and joins workers after `run()` returns. Workers must not wait\nsynchronously for a UI reply during shutdown. A rejected UI delivery is an\nexpected outcome when the user closes before computation completes.\n"
     },
     {
       "id": "b000040",
       "kind": "blank",
-      "start_line": 131,
-      "end_line": 131,
+      "start_line": 129,
+      "end_line": 129,
       "raw": "\n"
     },
     {
       "id": "b000041",
       "kind": "heading",
-      "start_line": 132,
-      "end_line": 132,
+      "start_line": 130,
+      "end_line": 130,
       "raw": "## References\n",
       "level": 2,
       "title": "References"
@@ -344,15 +339,15 @@
     {
       "id": "b000042",
       "kind": "blank",
-      "start_line": 133,
-      "end_line": 133,
+      "start_line": 131,
+      "end_line": 131,
       "raw": "\n"
     },
     {
       "id": "b000043",
       "kind": "list",
-      "start_line": 134,
-      "end_line": 140,
+      "start_line": 132,
+      "end_line": 138,
       "raw": "- [AppKit and UIKit main-thread rules](https://developer.apple.com/documentation/technologyoverviews/uikit-appkit)\n- [Core Foundation run-loop sources](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/Multithreading/RunLoopManagement/RunLoopManagement.html)\n- [NSApplication](https://developer.apple.com/documentation/appkit/nsapplication)\n- [Win32 event/input wait](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-msgwaitformultipleobjectsex)\n- [Win32 thread DPI context](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setthreaddpiawarenesscontext)\n- [Per-monitor-v2 DPI availability](https://learn.microsoft.com/en-us/windows/win32/hidpi/dpi-awareness-context)\n- [Xlib window/event protocol](https://xorg.freedesktop.org/archive/current/doc/libX11/libX11/libX11.html)\n",
       "items": [
         {
@@ -395,43 +390,43 @@
     {
       "id": "b000044",
       "kind": "blank",
-      "start_line": 141,
-      "end_line": 141,
+      "start_line": 139,
+      "end_line": 139,
       "raw": "\n"
     },
     {
       "id": "b000045",
       "kind": "paragraph",
-      "start_line": 142,
-      "end_line": 144,
+      "start_line": 140,
+      "end_line": 142,
       "raw": "An X11/XWayland server must remain available for the Linux host's lifetime.\nXlib's process-level protocol/connection error policy remains in effect;\nrecovering from an X server restart is outside this standalone host.\n"
     },
     {
       "id": "b000046",
       "kind": "blank",
-      "start_line": 145,
-      "end_line": 145,
+      "start_line": 143,
+      "end_line": 143,
       "raw": "\n"
     },
     {
       "id": "b000047",
       "kind": "paragraph",
-      "start_line": 146,
-      "end_line": 147,
+      "start_line": 144,
+      "end_line": 145,
       "raw": "These platform APIs are used directly. Qt's platform abstraction is a problem\nreference only; no Qt implementation, API hierarchy or platform plugin is used.\n"
     },
     {
       "id": "b000048",
       "kind": "blank",
-      "start_line": 148,
-      "end_line": 148,
+      "start_line": 146,
+      "end_line": 146,
       "raw": "\n"
     },
     {
       "id": "b000049",
       "kind": "heading",
-      "start_line": 149,
-      "end_line": 149,
+      "start_line": 147,
+      "end_line": 147,
       "raw": "## Core host integration (iiGUI 0.4 / Core 0.16)\n",
       "level": 2,
       "title": "Core host integration (iiGUI 0.4 / Core 0.16)"
@@ -439,71 +434,71 @@
     {
       "id": "b000050",
       "kind": "blank",
-      "start_line": 150,
-      "end_line": 150,
+      "start_line": 148,
+      "end_line": 148,
       "raw": "\n"
     },
     {
       "id": "b000051",
       "kind": "paragraph",
-      "start_line": 151,
-      "end_line": 157,
+      "start_line": 149,
+      "end_line": 155,
       "raw": "DispatchState owns its EventLoop and one Core HostLoop connection. A native gate\nis attached first; HostLoop then receives a noexcept callback that signals it.\nCore, rather than UiExecutor's submission wrapper, performs coalescing and all\nsubmission/token/lifecycle/readiness notifications. The native host still owns\none-shot deadline timers and bounded event dispatch. No native handle is exposed\nby Core. The dependency remains application -> iiGUI -> Core -> standard/native\nruntime. Core imports neither iiGUI nor the graphics/text backends.\n"
     },
     {
       "id": "b000052",
       "kind": "blank",
-      "start_line": 158,
-      "end_line": 158,
+      "start_line": 156,
+      "end_line": 156,
       "raw": "\n"
     },
     {
       "id": "b000053",
       "kind": "paragraph",
-      "start_line": 159,
-      "end_line": 163,
+      "start_line": 157,
+      "end_line": 161,
       "raw": "One Core readiness waiter parks when no unready I/O exists. Pending I/O uses the\nexisting poller's bounded waits; completions execute only on UI poll. Thread\nshutdown and in-flight wake barriers finish before the native gate detaches.\nHostStats.host preserves the final Core host counters after disconnection.\nThere is no permanent UI polling or frame timer.\n"
     },
     {
       "id": "b000054",
       "kind": "blank",
-      "start_line": 164,
-      "end_line": 164,
+      "start_line": 162,
+      "end_line": 162,
       "raw": "\n"
     },
     {
       "id": "b000055",
       "kind": "paragraph",
-      "start_line": 165,
-      "end_line": 171,
+      "start_line": 163,
+      "end_line": 169,
       "raw": "Host::event_loop returns an owner-checked borrowed reference while open. It\nsupports Core FrameLoop/QueryPort integration; the bound Core dispatcher rejects\nforeign pumping or another blocking driver. Use FrameLoop::step from a scheduled\nUI callback, and keep the host alive until frame owners are destroyed. Direct\nCore request_stop is terminal and closes the native host through normal cleanup;\nit bypasses the application's close veto because the scheduler cannot restart.\nUse Host::request_close when veto behavior is required.\n"
     },
     {
       "id": "b000056",
       "kind": "blank",
-      "start_line": 172,
-      "end_line": 172,
+      "start_line": 170,
+      "end_line": 170,
       "raw": "\n"
     },
     {
       "id": "b000057",
       "kind": "paragraph",
-      "start_line": 173,
-      "end_line": 179,
+      "start_line": 171,
+      "end_line": 177,
       "raw": "Use weak UiExecutor/Core Sender values across worker boundaries. TaskScope timed\nsubmission accepts UiExecutor without a concrete EventLoop adapter. Operation's\nthen_on retains the endpoint value and a weak receiver scope; a temporary local\nexecutor therefore cannot dangle. Host closure stops queued delivery and late\nweak submissions reject. Pending Operation::wait_for returns would_block while\nthe calling thread is connected to an external host; arbitrary blocking OS/C++\ncalls remain the application's responsibility.\n"
     },
     {
       "id": "b000058",
       "kind": "blank",
-      "start_line": 180,
-      "end_line": 180,
+      "start_line": 178,
+      "end_line": 178,
       "raw": "\n"
     },
     {
       "id": "b000059",
       "kind": "heading",
-      "start_line": 181,
-      "end_line": 181,
+      "start_line": 179,
+      "end_line": 179,
       "raw": "## Graphics API selection\n",
       "level": 2,
       "title": "Graphics API selection"
@@ -511,15 +506,15 @@
     {
       "id": "b000060",
       "kind": "blank",
-      "start_line": 182,
-      "end_line": 182,
+      "start_line": 180,
+      "end_line": 180,
       "raw": "\n"
     },
     {
       "id": "b000061",
       "kind": "paragraph",
-      "start_line": 183,
-      "end_line": 187,
+      "start_line": 181,
+      "end_line": 185,
       "raw": "See [native rendering and Vulkan fallback](Renderers.md). Cocoa/AppKit and Win32\nremain the native window/text boundaries. The common Vulkan renderer creates\nplatform surfaces through private VulkanWindow implementations and retains\nthe same CanvasFrame/LVUI contracts. RendererChain owns the two concrete\nbackends, records failure reasons and switches once on native failure.\n"
     }
   ],
@@ -554,7 +549,7 @@
       "level": 2,
       "title": "Window state and shutdown",
       "anchor": "window-state-and-shutdown",
-      "start_line": 81
+      "start_line": 79
     },
     {
       "block_id": "b000041",
@@ -562,7 +557,7 @@
       "level": 2,
       "title": "References",
       "anchor": "references",
-      "start_line": 132
+      "start_line": 130
     },
     {
       "block_id": "b000049",
@@ -570,7 +565,7 @@
       "level": 2,
       "title": "Core host integration (iiGUI 0.4 / Core 0.16)",
       "anchor": "core-host-integration-iigui-04--core-016",
-      "start_line": 149
+      "start_line": 147
     },
     {
       "block_id": "b000059",
@@ -578,7 +573,7 @@
       "level": 2,
       "title": "Graphics API selection",
       "anchor": "graphics-api-selection",
-      "start_line": 181
+      "start_line": 179
     }
   ],
   "indexes": {
@@ -599,49 +594,49 @@
       },
       {
         "block_id": "b000021",
-        "line": 63,
-        "text": "| Linux | Nonblocking CLOEXEC eventfd; workers never touch Display | poll on the X connection and eventfd with a rounded-up Core deadline; at most 64 native events before another Core turn |",
+        "line": 61,
+        "text": "- Backend: Linux; Cross-thread wake: Nonblocking CLOEXEC eventfd; workers never touch Display; Deadline and native dispatch: poll on the X connection and eventfd with a rounded-up Core deadline; at most 64 native events before another Core turn",
         "basis": "lexical_match",
-        "context": "table"
+        "context": "list"
       },
       {
         "block_id": "b000031",
-        "line": 92,
+        "line": 90,
         "text": "up to 32767 and initial size >= minimum are required. Native resizing updates",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000037",
-        "line": 121,
+        "line": 119,
         "text": "exception_ptr when available. They do not unwind across Objective-C/CF callback",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000037",
-        "line": 125,
+        "line": 123,
         "text": "`closed` notifications for a window that never finished opening.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000039",
-        "line": 128,
+        "line": 126,
         "text": "own work scopes and joins workers after `run()` returns. Workers must not wait",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000045",
-        "line": 142,
+        "line": 140,
         "text": "An X11/XWayland server must remain available for the Linux host's lifetime.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000055",
-        "line": 171,
+        "line": 169,
         "text": "Use Host::request_close when veto behavior is required.",
         "basis": "lexical_match",
         "context": "paragraph"
@@ -682,85 +677,59 @@
         "label": "AppKit and UIKit main-thread rules",
         "target": "https://developer.apple.com/documentation/technologyoverviews/uikit-appkit",
         "kind": "external",
-        "line": 134
+        "line": 132
       },
       {
         "block_id": "b000043",
         "label": "Core Foundation run-loop sources",
         "target": "https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/Multithreading/RunLoopManagement/RunLoopManagement.html",
         "kind": "external",
-        "line": 135
+        "line": 133
       },
       {
         "block_id": "b000043",
         "label": "NSApplication",
         "target": "https://developer.apple.com/documentation/appkit/nsapplication",
         "kind": "external",
-        "line": 136
+        "line": 134
       },
       {
         "block_id": "b000043",
         "label": "Win32 event/input wait",
         "target": "https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-msgwaitformultipleobjectsex",
         "kind": "external",
-        "line": 137
+        "line": 135
       },
       {
         "block_id": "b000043",
         "label": "Win32 thread DPI context",
         "target": "https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setthreaddpiawarenesscontext",
         "kind": "external",
-        "line": 138
+        "line": 136
       },
       {
         "block_id": "b000043",
         "label": "Per-monitor-v2 DPI availability",
         "target": "https://learn.microsoft.com/en-us/windows/win32/hidpi/dpi-awareness-context",
         "kind": "external",
-        "line": 139
+        "line": 137
       },
       {
         "block_id": "b000043",
         "label": "Xlib window/event protocol",
         "target": "https://xorg.freedesktop.org/archive/current/doc/libX11/libX11/libX11.html",
         "kind": "external",
-        "line": 140
+        "line": 138
       },
       {
         "block_id": "b000061",
         "label": "native rendering and Vulkan fallback",
         "target": "Renderers.md",
         "kind": "relative",
-        "line": 183
+        "line": 181
       }
     ],
-    "tables": [
-      {
-        "block_id": "b000021",
-        "columns": [
-          "Backend",
-          "Cross-thread wake",
-          "Deadline and native dispatch"
-        ],
-        "rows": [
-          [
-            "macOS",
-            "Retained CFRunLoopSource and CFRunLoopWakeUp",
-            "One-shot CFRunLoopTimer; AppKit dispatch"
-          ],
-          [
-            "Windows",
-            "Auto-reset event and coalesced private window message",
-            "MsgWaitForMultipleObjectsEx for event/input; WM_TIMER killed/rearmed per Core deadline, including native move/size modal loops"
-          ],
-          [
-            "Linux",
-            "Nonblocking CLOEXEC eventfd; workers never touch Display",
-            "poll on the X connection and eventfd with a rounded-up Core deadline; at most 64 native events before another Core turn"
-          ]
-        ]
-      }
-    ]
+    "tables": []
   },
   "provenance": {
     "generator": "workspace-docs",

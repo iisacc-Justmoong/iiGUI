@@ -42,6 +42,9 @@ public:
     virtual void append_writable(std::vector<WaylandWaitFd>&) const = 0;
     // Called only for this source's ready or failed transfer descriptor.
     virtual void writable(int descriptor, bool error) = 0;
+    // Incoming data offers are observed independently from outbound clipboard transfers.
+    virtual void append_readable(std::vector<WaylandWaitFd>&) const {}
+    virtual void readable(int, bool) {}
     virtual void read_events() = 0;
     virtual void cancel() noexcept = 0;
 };
@@ -91,9 +94,10 @@ void wait_wayland(std::span<WaylandWaitSource* const> sources, int wake_fd, int 
         descriptors.push_back({.fd=source.descriptor(), .read=true, .write=blocked});
         const auto before = descriptors.size();
         source.append_writable(descriptors);
+        source.append_readable(descriptors);
         transfers.emplace_back(before, descriptors.size());
         for (std::size_t j = before; j < descriptors.size(); ++j) {
-            if (descriptors[j].fd < 0 || !descriptors[j].write ||
+            if (descriptors[j].fd < 0 || descriptors[j].read == descriptors[j].write ||
                 !unique_fds.insert(descriptors[j].fd).second)
                 throw std::invalid_argument("Invalid or duplicate Wayland transfer descriptor");
         }
@@ -113,8 +117,10 @@ void wait_wayland(std::span<WaylandWaitSource* const> sources, int wake_fd, int 
         if (descriptors[displays[i]].writable) (void)sources[i]->flush();
     for (std::size_t i = 0; i < sources.size(); ++i)
         for (auto j = transfers[i].first; j < transfers[i].second; ++j)
-            if (descriptors[j].writable || descriptors[j].error)
+            if (descriptors[j].write && (descriptors[j].writable || descriptors[j].error))
                 sources[i]->writable(descriptors[j].fd, descriptors[j].error);
+            else if (descriptors[j].read && (descriptors[j].readable || descriptors[j].error))
+                sources[i]->readable(descriptors[j].fd, descriptors[j].error);
     for (auto* source : sources) source->dispatch();
 }
 

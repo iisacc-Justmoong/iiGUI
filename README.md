@@ -168,11 +168,9 @@ uses its platform window system directly. Qt, SDL, a WebView and a JavaScript en
 are not used. Standard C/C++ runtime libraries
 and native system libraries remain normal deployment dependencies.
 
-| Target | Private backend | Requirements |
-|---|---|---|
-| Windows | Win32, DirectWrite/Direct2D text, Direct3D 11 flip presentation, wake event/deadline timer | Windows 10 1703+; C++23 compiler/Windows SDK; D3D feature level 11.0 device; Vulkan loader/driver for fallback |
-| macOS | AppKit/CoreText text, Metal/CAMetalLayer, CFRunLoop wake/deadline sources | Xcode/Command Line Tools; logged-in WindowServer; Metal GPU; Vulkan/MoltenVK for fallback |
-| Linux | Direct Wayland, Pango/Cairo text, Vulkan, eventfd/poll | Wayland compositor, fonts, Vulkan graphics/presentation driver for canvas |
+- Target: Windows; Private backend: Win32, DirectWrite/Direct2D text, Direct3D 11 flip presentation, wake event/deadline timer; Requirements: Windows 10 1703+; C++23 compiler/Windows SDK; D3D feature level 11.0 device; Vulkan loader/driver for fallback
+- Target: macOS; Private backend: AppKit/CoreText text, Metal/CAMetalLayer, CFRunLoop wake/deadline sources; Requirements: Xcode/Command Line Tools; logged-in WindowServer; Metal GPU; Vulkan/MoltenVK for fallback
+- Target: Linux; Private backend: Direct Wayland, Pango/Cairo text, Vulkan, eventfd/poll; Requirements: Wayland compositor, fonts, Vulkan graphics/presentation driver for canvas
 
 The direct Wayland source supports an independent application driver and
 multiple window connections. Its current multi-window changes have been checked

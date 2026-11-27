@@ -13,6 +13,8 @@ struct IIGUI_EXPORT WidgetInteraction final {
     Size surface,implicit_size;
     bool alive=true,visible=false,enabled=false,hovered=false,pressed=false,focused=false,opened=false;
     bool input_blocked=false;
+    // Logical focus can be held by any input; this flag permits its keyboard-only visual treatment.
+    bool focus_visible=false;
     [[nodiscard]] bool contains(double x,double y)const noexcept;
     friend bool operator==(const WidgetInteraction&,const WidgetInteraction&)=default;
 };

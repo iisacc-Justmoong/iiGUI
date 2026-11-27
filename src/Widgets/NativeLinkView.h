@@ -61,7 +61,7 @@ class BasicNativeLink final {
         // Layout may paint a candidate before its transaction is published.
         // Input remains gated by live; only a retired model cannot be painted.
         if(state->retired||!state->view)return ii::core::fail(ii::core::ErrorCode::closed,"Link has retired");
-        const auto& c=state->view->configuration();const auto visual=state->view->visual({input.enabled,input.hovered,input.pressed,input.focused});
+        const auto& c=state->view->configuration();const auto visual=state->view->visual({input.enabled,input.hovered,input.pressed,(input.focused&&input.focus_visible)});
         double width=0,height=0;
         if(!c.text.empty()&&input.content_children==0){
             auto metrics=ii::gui::measure_text_layout({.text=c.text,.font_size=float(c.font_size),.font_weight=c.font_weight,

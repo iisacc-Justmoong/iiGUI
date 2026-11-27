@@ -231,6 +231,14 @@ private:
     void advance_touch_motion(runtime::Clock::time_point);
     core::Result<bool> route_input_handler(const WidgetInput&);
     core::Result<void> create_popup_content(std::size_t);
+    // Open a popup after reconciling the window's active menu chain.
+    core::Result<void> open_at_impl(std::size_t,double,double,const std::shared_ptr<WidgetState>&,std::size_t,std::uint64_t*);
+    // Close superseded menu branches before a replacement activation is constructed.
+    core::Result<void> prepare_menu_chain(std::size_t,const std::shared_ptr<WidgetState>&,std::size_t);
+    // A popup owns an embedded widget even when the widget is in another retained scope.
+    [[nodiscard]] static bool scope_contains(const std::shared_ptr<WidgetState>&,std::size_t,const WidgetState*,std::size_t);
+    // Distinguish menu sessions from unrelated popovers in the same window.
+    [[nodiscard]] bool is_menu_popup(std::size_t) const noexcept;
     core::Result<void> route_content(WidgetInput&,bool& handled,bool& handler_checked,bool& scroll_normalized);
     core::Result<void> route_host_content(WidgetInput&,bool& handled,bool& handler_checked,bool& scroll_normalized);
     std::shared_ptr<WidgetState> popup_owner_at(double x, double y) const;
@@ -243,6 +251,10 @@ private:
     void layout_ancestry();
     core::Result<WidgetSnapshot> snapshot_chunk(std::size_t,bool);
     Size global_offset() const;
+    // Invalidate all retained scopes when the input modality changes.
+    void set_keyboard_focus_visible(bool);
+    // An open popup retains the pressed presentation of its live anchor.
+    [[nodiscard]] bool anchored_popup_pressed(std::size_t) const;
     Rect visual_bounds_in_window(std::size_t) const;
     core::Result<void> prepare_motion(PopoverOptions&);
     core::Result<void> set_popover_underlay(std::size_t,PopoverUnderlayBoundsProvider,std::optional<WidgetColor>);

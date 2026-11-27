@@ -5,11 +5,9 @@ Linux에서 함께 사용한다. `lvui-compile`은 빌드 호스트에서 LVUI�
 코드로 바꾼다. 대상 컴파일러가 생성 코드, C++ 백엔드, iiSDKCore 진입점을 최종
 실행 파일에 링크한다. 앱은 LVUI 소스나 컴파일러를 실행 시 읽지 않는다.
 
-| 대상 | 창·입력 호스트 | 자체 위젯 표시 | 실행 파일 |
-|---|---|---|---|
-| macOS | AppKit | Metal, 자동 선택 시 Vulkan 대체 가능 | Mach-O / `.app` |
-| Windows | Win32 | Direct3D 11, 자동 선택 시 Vulkan 대체 가능 | PE32+ GUI `.exe` |
-| Linux | 직접 Wayland | Vulkan | ELF64 |
+- 대상: macOS; 창·입력 호스트: AppKit; 자체 위젯 표시: Metal, 자동 선택 시 Vulkan 대체 가능; 실행 파일: Mach-O / `.app`
+- 대상: Windows; 창·입력 호스트: Win32; 자체 위젯 표시: Direct3D 11, 자동 선택 시 Vulkan 대체 가능; 실행 파일: PE32+ GUI `.exe`
+- 대상: Linux; 창·입력 호스트: 직접 Wayland; 자체 위젯 표시: Vulkan; 실행 파일: ELF64
 
 레이블·버튼·스택은 iiGUI의 C++ 위젯이다. OS 컨트롤이나 웹뷰로 교체하지 않는다.
 X11은 명시적으로 선택해야 하는 폐기 예정 경로이다. GPU 드라이버, Wayland compositor와 시스템
@@ -87,11 +85,9 @@ VM·실기기의 GUI 실행을 하지 않고 소스·컴파일·링크·설치 �
 세 대상에서 SDK 빌드, 설치 키트 이동 후 새 소비자 구성·컴파일·링크·설치,
 Core 진입점과 폰트 일치, Qt·인터프리터·LVUI 파서 부재 검사가 통과하였다.
 
-| 대상 | 실제 생성 형식 | 실행 검증 |
-|---|---|---|
-| Windows | x86_64 PE32+, Windows GUI subsystem | 사용자 지시로 수행하지 않음 |
-| Linux | aarch64 ELF64 | 사용자 지시로 수행하지 않음 |
-| macOS 회귀 빌드 | aarch64 Mach-O64 `.app` | 창을 실행하지 않음 |
+- 대상: Windows; 실제 생성 형식: x86_64 PE32+, Windows GUI subsystem; 실행 검증: 사용자 지시로 수행하지 않음
+- 대상: Linux; 실제 생성 형식: aarch64 ELF64; 실행 검증: 사용자 지시로 수행하지 않음
+- 대상: macOS 회귀 빌드; 실제 생성 형식: aarch64 Mach-O64 `.app`; 실행 검증: 창을 실행하지 않음
 
 Windows 교차 컴파일에서 `MSG.time`에 `GetMessageTime()`의 signed `LONG`을 직접
 넣던 축소 변환을 `DWORD` 명시 변환으로 수정하였다. 테스트 제한 시간이나 기능 조건을

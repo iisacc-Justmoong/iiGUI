@@ -21,11 +21,14 @@ public:
         const auto range=[](double n,double low,double high){return std::isfinite(n)&&n>=low&&n<=high;};
         const auto color=[&](StyleColor v){return range(v.red,0,1)&&range(v.green,0,1)&&range(v.blue,0,1)&&range(v.alpha,0,1);};
         const auto& p=c.palette;
+        // Existing cell policies can omit typography; when provided, its
+        // policy-specific validation remains mandatory.
+        if constexpr(requires { Policy::valid_typography(c.typography); })
+            if(!Policy::valid_typography(c.typography))return false;
         return Policy::valid_text(c.text)&&Policy::valid_text(c.accessibility_name)&&!c.value_type.empty()&&
             c.value_type.size()<=128&&Policy::valid_text(c.value_type)&&range(c.width,1,8192)&&range(c.height,1,8192)&&
             range(c.padding,0,8192)&&range(c.font_size,1,256)&&range(c.current_border_width,0,8192)&&
-            color(p.background)&&color(p.divider)&&color(p.header_text)&&color(p.cell_text)&&color(p.selection)&&color(p.current)&&
-            Policy::valid_typography(c.typography);
+            color(p.background)&&color(p.divider)&&color(p.header_text)&&color(p.cell_text)&&color(p.selection)&&color(p.current);
     }
     bool set_configuration(TableCellItemConfiguration value){if(!validate(value))return false;configuration_=std::move(value);return true;}
     [[nodiscard]] const TableCellItemConfiguration& configuration()const noexcept{return configuration_;}

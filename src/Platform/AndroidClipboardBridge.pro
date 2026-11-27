@@ -1,0 +1,2 @@
+-keep class com.iisacc.iigui.AndroidClipboardBridge { *; }
+-keep class com.iisacc.iigui.AndroidClipboardBridge$Result { *; }

@@ -38,7 +38,8 @@ struct ButtonConfiguration final {
     double border_width=0;
     bool motion_enabled=true,enter_key_activation=true;
     ButtonSelectionStyle selection_style=ButtonSelectionStyle::accent;
-    bool pointer_focus_visible=true;
+    // Kept for source compatibility; pointer focus never draws a focus indicator.
+    bool pointer_focus_visible=false;
     friend bool operator==(const ButtonConfiguration&,const ButtonConfiguration&)=default;
 };
 struct ButtonInteraction final {

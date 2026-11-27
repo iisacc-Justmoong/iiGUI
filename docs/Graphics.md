@@ -22,11 +22,9 @@ ONE/ONE_MINUS_SRC_ALPHA blending occurs into an sRGB attachment, which
 decodes the destination before blending and encodes the result afterward.
 The canvas background is opaque, so captures are also opaque.
 
-| Platform | Rendering | Retained attachment / presentation |
-|---|---|---|
-| macOS | Metal native device, compiled MSL vertex/fragment pipeline | Private BGRA8Unorm_sRGB texture; GPU blit to CAMetalLayer, display-synced, two drawables |
-| Windows | D3D11 feature level 11.0, HLSL Shader Model 5 | Typeless RGBA8 texture with sRGB view; GPU copy to two-buffer DXGI flip-sequential swapchain, sync interval 1 |
-| Vulkan (all desktop hosts; Linux default) | Native surface, Vulkan 1.1 SPIR-V pipelines | RGBA8 sRGB image; GPU blit to a native FIFO swapchain; fence and per-image semaphore synchronization |
+- Platform: macOS; Rendering: Metal native device, compiled MSL vertex/fragment pipeline; Retained attachment / presentation: Private BGRA8Unorm_sRGB texture; GPU blit to CAMetalLayer, display-synced, two drawables
+- Platform: Windows; Rendering: D3D11 feature level 11.0, HLSL Shader Model 5; Retained attachment / presentation: Typeless RGBA8 texture with sRGB view; GPU copy to two-buffer DXGI flip-sequential swapchain, sync interval 1
+- Platform: Vulkan (all desktop hosts; Linux default); Rendering: Native surface, Vulkan 1.1 SPIR-V pipelines; Retained attachment / presentation: RGBA8 sRGB image; GPU blit to a native FIFO swapchain; fence and per-image semaphore synchronization
 
 Shaders are private driver-compiled GPU programs. The application itself is a
 native C++ binary; no common application VM, interpreter, Qt plugin or WebView

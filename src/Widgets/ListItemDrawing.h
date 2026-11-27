@@ -53,7 +53,7 @@ template<class Policy>
     try {
         const auto geometry = drawing.model.geometry(state.size.width, state.size.height);
         if (!geometry) return ii::core::fail(ii::core::ErrorCode::invalid_argument, "Invalid list item extent");
-        const auto& c = drawing.model.configuration(); auto visual = drawing.model.visual({state.hovered, state.pressed, state.focused});
+        const auto& c = drawing.model.configuration(); auto visual = drawing.model.visual({state.hovered, state.pressed, (state.focused&&state.focus_visible)});
         if (!state.enabled) { visual.text = c.palette.disabled_text; visual.description = c.palette.disabled_text; visual.focused = false; }
         auto result = std::make_shared<ii::gui::WidgetDrawing>();
         const auto background = Policy::encoded_color(visual.background);

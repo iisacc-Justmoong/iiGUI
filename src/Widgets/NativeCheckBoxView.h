@@ -82,7 +82,7 @@ class BasicNativeCheckBox final {
     }
     [[nodiscard]] static ii::core::Result<std::shared_ptr<const ii::gui::WidgetDrawing>>
     paint(const std::shared_ptr<State>& state,const ii::gui::WidgetPaintState& input){
-        const auto& c=state->view.configuration();const auto visual=state->view.visual({input.enabled,input.hovered,input.pressed,input.focused});
+        const auto& c=state->view.configuration();const auto visual=state->view.visual({input.enabled,input.hovered,input.pressed,(input.focused&&input.focus_visible)});
         double text_width=0,text_height=0;
         if(!c.text.empty()){
             auto measured=ii::gui::measure_text_layout({.text=c.text,.font_size=float(c.font_size),.font_weight=c.font_weight,
@@ -166,7 +166,7 @@ class BasicNativeCheckBox final {
     }
     [[nodiscard]] static ii::core::Result<void> interaction(const std::shared_ptr<State>& state,const ii::gui::WidgetInteraction& current){
         if(!state->live||!current.alive)return {};
-        const CheckBoxInteraction input{current.enabled,current.hovered,current.pressed,current.focused};
+        const CheckBoxInteraction input{current.enabled,current.hovered,current.pressed,(current.focused&&current.focus_visible)};
         if(state->interaction_seen&&state->interaction==input)return {};
         auto next=state->view;
         if(!next.set_interaction(input,std::chrono::steady_clock::now()))

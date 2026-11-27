@@ -8,6 +8,11 @@ if(EMSCRIPTEN AND NOT DEFINED CMAKE_CXX_SCAN_FOR_MODULES)
 endif()
 set(IIGUI_LINUX_BACKEND "WAYLAND" CACHE STRING "Linux window system: WAYLAND (default), AUTO, or deprecated X11")
 set_property(CACHE IIGUI_LINUX_BACKEND PROPERTY STRINGS WAYLAND AUTO X11)
+set(_iigui_python_default ON)
+if(ANDROID OR EMSCRIPTEN OR CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    set(_iigui_python_default OFF)
+endif()
+option(IIGUI_BUILD_PYTHON "Build the desktop Python editing bridge" ${_iigui_python_default})
 
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     enable_language(OBJCXX)
@@ -172,6 +177,19 @@ target_include_directories(iiGUI PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated"
 target_sources(iiGUI PRIVATE src/Text/TextRasterCache.cpp)
 target_sources(iiGUI PRIVATE src/Widgets/PaintView.cpp src/Widgets/WidgetSurfaceNative.cpp)
 target_sources(iiGUI PRIVATE src/Widgets/WidgetInteraction.cpp)
+target_sources(iiGUI PRIVATE src/Widgets/EditTargets.cpp)
+target_sources(iiGUI PRIVATE src/Platform/CanvasClipboard.cpp)
+target_sources(iiGUI PRIVATE src/Platform/ClipboardMimeMap.cpp)
+target_sources(iiGUI PRIVATE src/Platform/CanvasClipboardPlatform.cpp)
+target_sources(iiGUI PRIVATE src/Platform/WindowsClipboardPayload.cpp)
+if(APPLE)
+    target_sources(iiGUI PRIVATE src/Platform/CanvasClipboardApple.mm)
+    set_source_files_properties(src/Platform/CanvasClipboardApple.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+endif()
+target_sources(iiGUI PRIVATE src/Platform/IOSNamedPickers.cpp)
+target_sources(iiGUI PRIVATE src/Platform/AndroidDocumentPicker.cpp)
+target_sources(iiGUI PRIVATE src/Platform/AndroidSecondaryWindowHost.cpp)
+target_sources(iiGUI PRIVATE src/Platform/MobilePresentationHostAdapter.cpp)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/utf8proc/provenance.json" _iigui_unicode_manifest)
 foreach(_name utf8proc.c utf8proc.h utf8proc_data.c LICENSE.md)
     set(_iigui_unicode_found FALSE)
@@ -205,6 +223,9 @@ endif()
 target_link_libraries(iiGUI PRIVATE lunasvg::lunasvg)
 target_include_directories(iiGUI SYSTEM PRIVATE "${lunasvg_SOURCE_DIR}/plutovg/source")
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    target_sources(iiGUI PRIVATE src/Platform/IOSNamedPickers.mm)
+    target_compile_definitions(iiGUI PRIVATE IIGUI_IOS_NAMED_PICKERS)
+    set_source_files_properties(src/Platform/IOSNamedPickers.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(iiGUI PRIVATE "-framework UIKit" "-framework Foundation" "-framework CoreGraphics" "-framework IOSurface" "-framework MetalKit" "-framework UniformTypeIdentifiers" "-framework CoreText" "-framework CoreFoundation" "-framework Metal" "-framework MetalPerformanceShaders" "-framework QuartzCore")
     set_source_files_properties(${_host_source} ${_graphics_source} ${_text_source} ${_vulkan_window} ${_widgets_source} ${_desktop_source} ${_font_source} PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
@@ -216,6 +237,8 @@ elseif(WIN32)
     target_link_libraries(iiGUI PRIVATE user32 gdi32 d3d11 dxgi dcomp d3dcompiler d2d1 dwrite windowscodecs ole32 oleacc oleaut32 imm32 shell32 comctl32)
     target_compile_definitions(iiGUI PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00)
 elseif(ANDROID)
+    target_sources(iiGUI PRIVATE src/Platform/AndroidDocumentPickerNative.cpp src/Platform/AndroidSecondaryWindowNative.cpp
+        src/Platform/AndroidClipboardNative.cpp)
     target_link_libraries(iiGUI PRIVATE android log dl jnigraphics)
     target_include_directories(iiGUI PRIVATE "${CMAKE_ANDROID_NDK}/sources/android/native_app_glue" "${lunasvg_SOURCE_DIR}/plutovg/include")
 elseif(EMSCRIPTEN)
@@ -257,6 +280,26 @@ target_include_directories(iiGUI PUBLIC
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 generate_export_header(iiGUI BASE_NAME IIGUI
     EXPORT_FILE_NAME "${CMAKE_CURRENT_BINARY_DIR}/include/iiGUI/Export.h")
+if(IIGUI_BUILD_PYTHON)
+    # Recompile these small, state-free policies into the C ABI so a static
+    # iiGUI build does not force the complete native GUI into Python.
+    add_library(iiGUIPythonBridge SHARED src/Python/EditingC.cpp src/Widgets/EditTargets.cpp
+        src/Platform/CanvasClipboard.cpp src/Platform/MobilePresentationHostAdapter.cpp)
+    target_compile_features(iiGUIPythonBridge PRIVATE cxx_std_23)
+    target_compile_definitions(iiGUIPythonBridge PRIVATE IIGUI_STATIC_DEFINE IIGUI_PAINTER_STATIC_DEFINE)
+    target_include_directories(iiGUIPythonBridge PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_BINARY_DIR}/include")
+    target_link_libraries(iiGUIPythonBridge PRIVATE iiSDKCore::Runtime)
+    set_target_properties(iiGUIPythonBridge PROPERTIES CXX_EXTENSIONS OFF)
+    if(APPLE)
+        set_target_properties(iiGUIPythonBridge PROPERTIES INSTALL_RPATH "@loader_path;@loader_path/../../iiSDKCore/lib")
+    elseif(UNIX)
+        set_target_properties(iiGUIPythonBridge PROPERTIES INSTALL_RPATH "$ORIGIN;$ORIGIN/../../iiSDKCore/lib")
+    endif()
+    install(TARGETS iiGUIPythonBridge LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+    install(FILES src/Python/EditingC.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/iiGUI)
+    install(FILES src/Python/iigui.py DESTINATION ${CMAKE_INSTALL_LIBDIR}/python)
+endif()
 if(BUILD_TESTING)
     target_compile_definitions(iiGUI PUBLIC "$<BUILD_INTERFACE:IIGUI_FOREGROUND_TEST_EXPORTS>")
 endif()
@@ -377,6 +420,11 @@ install(TARGETS iiGUIHostBridge EXPORT iiGUITargets
 if(ANDROID)
     install(TARGETS iiGUIAndroidEntry EXPORT iiGUITargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     install(FILES src/Platform/AndroidImeBridge.java src/Platform/AndroidImeBridge.pro
+        src/Platform/AndroidDocumentPickerBridge.java src/Platform/AndroidDocumentPickerBridge.pro
+        src/Platform/AndroidSecondaryWindowBridge.java src/Platform/AndroidSecondaryWindowBridge.pro
+        src/Platform/AndroidClipboardBridge.java src/Platform/AndroidClipboardBridge.pro
+        src/Platform/AndroidClipboardProvider.java src/Platform/AndroidClipboardProvider.pro
+        src/Platform/AndroidClipboardProvider.manifest.xml
         DESTINATION "${CMAKE_INSTALL_DATADIR}/iiGUI/android")
     install(FILES "${_iigui_android_glue}/NOTICE" DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/iiGUI"
         RENAME AndroidNativeAppGlue-NOTICE)
@@ -392,6 +440,12 @@ install(FILES
     src/Graphics/Graphics.h src/Graphics/Painter.h src/Graphics/MetalPaintDevice.h src/Graphics/Direct3DPaintDevice.h src/Text/Text.h src/Text/TextBoundary.h src/Text/TextLine.h src/Text/TextRasterCache.h src/Widgets/WidgetInteraction.h
     src/Platform/Host.h src/Platform/HostFramePaintDevice.h src/Platform/WindowGeometry.h
     src/Widgets/NativeWidgets.h src/Widgets/PaintView.h
+    src/Widgets/EditTargets.h
+    src/Platform/CanvasClipboard.h
+    src/Platform/IOSNamedPickers.h
+    src/Platform/AndroidDocumentPicker.h
+    src/Platform/AndroidSecondaryWindowHost.h
+    src/Platform/MobilePresentationHostAdapter.h
     src/Widgets/PanelPainter.h
     src/Widgets/Divider.h
     src/Widgets/NativeDivider.h
@@ -600,7 +654,8 @@ if(BUILD_TESTING)
     add_test(NAME iiGUI.frame_painter COMMAND iiGUIFramePainterTests)
     set_tests_properties(iiGUI.frame_painter PROPERTIES TIMEOUT 10)
     add_executable(iiGUIGpuImagePlanTests tests/gpu_image_plan.cpp)
-    target_link_libraries(iiGUIGpuImagePlanTests PRIVATE iiGUI::Painter)
+    # GpuImage uses the device-raster image policy implemented by iiGUI.
+    target_link_libraries(iiGUIGpuImagePlanTests PRIVATE iiGUI::iiGUI)
     add_test(NAME iiGUI.gpu_image_plan COMMAND iiGUIGpuImagePlanTests)
     set_tests_properties(iiGUI.gpu_image_plan PROPERTIES TIMEOUT 10)
     add_executable(iiGUIHostFramePainterTests tests/host_frame_painter.cpp)
@@ -1250,6 +1305,40 @@ if(BUILD_TESTING)
     add_executable(iiGUIClipboardCapacityTests tests/clipboard_capacity.cpp)
     target_link_libraries(iiGUIClipboardCapacityTests PRIVATE iiGUI::iiGUI)
     add_test(NAME iiGUI.clipboard_capacity COMMAND iiGUIClipboardCapacityTests)
+    add_executable(iiGUIEditTargetsTests tests/edit_targets.cpp)
+    target_link_libraries(iiGUIEditTargetsTests PRIVATE iiGUI::iiGUI)
+    add_test(NAME iiGUI.edit_targets COMMAND iiGUIEditTargetsTests)
+    add_executable(iiGUICanvasClipboardTests tests/canvas_clipboard.cpp)
+    target_link_libraries(iiGUICanvasClipboardTests PRIVATE iiGUI::iiGUI)
+    add_test(NAME iiGUI.canvas_clipboard COMMAND iiGUICanvasClipboardTests)
+    add_executable(iiGUIWindowsClipboardPayloadTests tests/clipboard_windows_format.cpp src/Platform/WindowsClipboardPayload.cpp)
+    target_link_libraries(iiGUIWindowsClipboardPayloadTests PRIVATE iiSDKCore::Contracts)
+    add_test(NAME iiGUI.windows_clipboard_payload COMMAND iiGUIWindowsClipboardPayloadTests)
+    add_executable(iiGUIClipboardMimeMapTests tests/clipboard_mime_map.cpp)
+    target_link_libraries(iiGUIClipboardMimeMapTests PRIVATE iiGUI::iiGUI)
+    add_test(NAME iiGUI.clipboard_mime_map COMMAND iiGUIClipboardMimeMapTests)
+    add_executable(iiGUIIOSNamedPickerTests tests/ios_named_picker.cpp)
+    target_link_libraries(iiGUIIOSNamedPickerTests PRIVATE iiGUI::iiGUI)
+    add_test(NAME iiGUI.ios_named_picker COMMAND iiGUIIOSNamedPickerTests)
+    add_executable(iiGUIAndroidDocumentPickerTests tests/android_document_picker.cpp)
+    target_link_libraries(iiGUIAndroidDocumentPickerTests PRIVATE iiGUI::iiGUI)
+    add_test(NAME iiGUI.android_document_picker COMMAND iiGUIAndroidDocumentPickerTests)
+    add_executable(iiGUIAndroidHostDocumentTests tests/android_host_document.cpp)
+    target_link_libraries(iiGUIAndroidHostDocumentTests PRIVATE iiGUI::iiGUI)
+    add_test(NAME iiGUI.android_host_document COMMAND iiGUIAndroidHostDocumentTests)
+    add_executable(iiGUIAndroidSecondaryWindowTests tests/android_secondary_window.cpp)
+    target_link_libraries(iiGUIAndroidSecondaryWindowTests PRIVATE iiGUI::iiGUI)
+    add_test(NAME iiGUI.android_secondary_window COMMAND iiGUIAndroidSecondaryWindowTests)
+    add_executable(iiGUIMobilePresentationHostTests tests/mobile_presentation_host.cpp)
+    target_link_libraries(iiGUIMobilePresentationHostTests PRIVATE iiGUI::iiGUI)
+    add_test(NAME iiGUI.mobile_presentation_host COMMAND iiGUIMobilePresentationHostTests)
+    if(IIGUI_BUILD_PYTHON)
+        find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+        add_test(NAME iiGUI.python_editing COMMAND ${CMAKE_COMMAND} -E env
+            "PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/src/Python"
+            "IIGUI_PYTHON_LIBRARY=$<TARGET_FILE:iiGUIPythonBridge>"
+            "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/python_editing.py")
+    endif()
     if(APPLE AND NOT IOS)
         add_executable(iiGUICocoaBackingObserverTests tests/cocoa_backing_observer.mm)
         target_link_libraries(iiGUICocoaBackingObserverTests PRIVATE "-framework AppKit")
@@ -1262,6 +1351,11 @@ if(BUILD_TESTING)
         target_compile_options(iiGUIClipboardCapacityMacTests PRIVATE -fobjc-arc)
         set_target_properties(iiGUIClipboardCapacityMacTests PROPERTIES OBJCXX_STANDARD 23 OBJCXX_STANDARD_REQUIRED YES)
         add_test(NAME iiGUI.clipboard_capacity_mac COMMAND iiGUIClipboardCapacityMacTests)
+        add_executable(iiGUIMultiFormatClipboardMacTests tests/multiformat_clipboard_mac.mm)
+        target_link_libraries(iiGUIMultiFormatClipboardMacTests PRIVATE iiGUI::iiGUI "-framework AppKit")
+        target_compile_options(iiGUIMultiFormatClipboardMacTests PRIVATE -fobjc-arc)
+        set_target_properties(iiGUIMultiFormatClipboardMacTests PROPERTIES OBJCXX_STANDARD 23 OBJCXX_STANDARD_REQUIRED YES)
+        add_test(NAME iiGUI.multiformat_clipboard_mac COMMAND iiGUIMultiFormatClipboardMacTests)
     endif()
     if(EMSCRIPTEN)
         # Clipboard does not need a canvas. Link its actual platform source
@@ -1462,6 +1556,10 @@ if(BUILD_TESTING)
     target_compile_features(iiGUIWaylandWaitGroupTests PRIVATE cxx_std_23)
     add_test(NAME iiGUI.wayland_wait_group COMMAND iiGUIWaylandWaitGroupTests)
     set_tests_properties(iiGUI.wayland_wait_group PROPERTIES TIMEOUT 30)
+    add_executable(iiGUIWaylandFileDropTests tests/wayland_file_drop.cpp)
+    target_compile_features(iiGUIWaylandFileDropTests PRIVATE cxx_std_23)
+    add_test(NAME iiGUI.wayland_file_drop COMMAND iiGUIWaylandFileDropTests)
+    set_tests_properties(iiGUI.wayland_file_drop PROPERTIES TIMEOUT 30)
     add_executable(iiGUIWaylandTouchTests tests/wayland_touch.cpp)
     target_link_libraries(iiGUIWaylandTouchTests PRIVATE iiGUI::iiGUI)
     target_compile_features(iiGUIWaylandTouchTests PRIVATE cxx_std_23)
@@ -1767,10 +1865,15 @@ if(BUILD_TESTING)
             --jar "${IIGUI_TEST_ANDROID_JAR}" --javap "${IIGUI_TEST_JAVAP}")
         set_tests_properties(iiGUI.android_pointer_constants PROPERTIES TIMEOUT 60)
         if(IIGUI_TEST_JAVAC AND IIGUI_TEST_D8)
+            add_test(NAME iiGUI.android_mobile_bridges COMMAND "${Python3_EXECUTABLE}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/android_mobile_bridges.py"
+                --jar "${IIGUI_TEST_ANDROID_JAR}" --javac "${IIGUI_TEST_JAVAC}"
+                --javap "${IIGUI_TEST_JAVAP}" --d8 "${IIGUI_TEST_D8}" --resources "${CMAKE_CURRENT_SOURCE_DIR}/resources")
+            set_tests_properties(iiGUI.android_mobile_bridges PROPERTIES TIMEOUT 60)
             add_test(NAME iiGUI.android_ime_signatures COMMAND "${Python3_EXECUTABLE}" -B
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/android_ime_signatures.py"
                 --jar "${IIGUI_TEST_ANDROID_JAR}" --javac "${IIGUI_TEST_JAVAC}"
-                --javap "${IIGUI_TEST_JAVAP}" --d8 "${IIGUI_TEST_D8}" --build "${CMAKE_CURRENT_BINARY_DIR}")
+                --javap "${IIGUI_TEST_JAVAP}" --d8 "${IIGUI_TEST_D8}" --build "${CMAKE_CURRENT_SOURCE_DIR}/resources")
             set_tests_properties(iiGUI.android_ime_signatures PROPERTIES TIMEOUT 60)
         endif()
     endif()
@@ -2134,6 +2237,14 @@ if(BUILD_TESTING)
             set_tests_properties(iiGUI.frame_host_${_case} PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
         endforeach()
     endif()
+    # These older host fixtures include widget/binding headers directly. Give
+    # their compilation units the Host API explicitly without coupling the
+    # lower-level widget headers back to the host layer.
+    foreach(_host_fixture iiGUITextInputProviderTests iiGUIEditorInputTests iiGUIDesktopTests iiGUIPopupContentNativeTests)
+        if(TARGET ${_host_fixture})
+            target_precompile_headers(${_host_fixture} PRIVATE <iiGUI/Host.h>)
+        endif()
+    endforeach()
     add_executable(iiGUIRendererPolicyTests tests/renderer.cpp)
     target_include_directories(iiGUIRendererPolicyTests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/include/iiGUI")
     target_link_libraries(iiGUIRendererPolicyTests PRIVATE iiGUI::iiGUI)

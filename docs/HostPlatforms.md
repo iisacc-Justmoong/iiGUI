@@ -327,15 +327,13 @@ X11 창 관리자·앱 실행은 검증하지 않았다. iiGUI 검사에서는 L
 
 ## 대상별 계약
 
-| 대상 | 호스트 | 자체 위젯 출력 | 프레임 공급원 |
-| --- | --- | --- | --- |
-| macOS | Cocoa | Metal, 선택적 Vulkan | 창 display link |
-| Windows | Win32 | D3D11, 선택적 Vulkan | 기존 명시적 cadence |
-| Linux/Wayland | wl_compositor + xdg-shell | VK_KHR_wayland_surface | wl_surface.frame |
-| Linux/X11 | Xlib + XI2 | VK_KHR_xlib_surface | 기존 명시적 cadence |
-| Android | NativeActivity/native_app_glue/ALooper | VK_KHR_android_surface | AChoreographer |
-| iOS/iPadOS | UIKit 장면 | Metal, 선택적 MoltenVK | 기존 display link |
-| Web | 메인 스레드 또는 pthread + canvas | WebGL2 canvas/OffscreenCanvas | requestAnimationFrame |
+- 대상: macOS; 호스트: Cocoa; 자체 위젯 출력: Metal, 선택적 Vulkan; 프레임 공급원: 창 display link
+- 대상: Windows; 호스트: Win32; 자체 위젯 출력: D3D11, 선택적 Vulkan; 프레임 공급원: 기존 명시적 cadence
+- 대상: Linux/Wayland; 호스트: wl_compositor + xdg-shell; 자체 위젯 출력: VK_KHR_wayland_surface; 프레임 공급원: wl_surface.frame
+- 대상: Linux/X11; 호스트: Xlib + XI2; 자체 위젯 출력: VK_KHR_xlib_surface; 프레임 공급원: 기존 명시적 cadence
+- 대상: Android; 호스트: NativeActivity/native_app_glue/ALooper; 자체 위젯 출력: VK_KHR_android_surface; 프레임 공급원: AChoreographer
+- 대상: iOS/iPadOS; 호스트: UIKit 장면; 자체 위젯 출력: Metal, 선택적 MoltenVK; 프레임 공급원: 기존 display link
+- 대상: Web; 호스트: 메인 스레드 또는 pthread + canvas; 자체 위젯 출력: WebGL2 canvas/OffscreenCanvas; 프레임 공급원: requestAnimationFrame
 
 OS 버튼·레이블·레이아웃 엔진으로 위젯을 교체하지 않는다. 공통 WidgetState가
 레이아웃, 입력 대상, 포커스, 상태와 표시 순서를 소유한다. Web도 DOM 위젯 트리를
@@ -652,8 +650,8 @@ Android 일반 `TextRun`은 선택한 글꼴과 시스템 대체 글꼴을 사�
 클립의 계약 및 API 수준별 제한은 [Android 텍스트](AndroidHello.md#android-네이티브-텍스트-계약)에 기록한다.
 편집기용 `TextLine`은 Android 시스템 문단 배치에 연결되었으며 세부 한계는
 [네이티브 단락 배치](TextLine.md#android-구현-계약)에 기록한다. 하드웨어 키보드는
-[Android 키보드 계약](AndroidKeyboard.md)에 따라 위젯으로 전달한다. IME, 문서 선택,
-접근성, 보조 창은 아직 별도 구현이 필요하며 `text_input` 완전 지원으로 광고하지 않는다.
+[Android 키보드 계약](AndroidKeyboard.md)에 따라 위젯으로 전달한다. 문서 선택·보조 창·IME는
+`EditTargetsAndMobileHosts.md`에 기록하며 접근성은 미완료이므로 `text_input` 완전 지원으로 광고하지 않는다.
 호스트 모형과 NDK 링크는 실제 Android 문자 표시나 기기 실행의 증거가 아니다. 재현 도구는
 ../LVUI/tools/android_hello.py이다.
 
@@ -791,14 +789,12 @@ macOS 창 실행 검증은 마지막 묶음에서만 진행한다.
 2026-10-27 검증에서는 독립 prefix 설치 후 경로를 옮긴 소비자로 다음 결과를 얻었다.
 이 prefix들은 build/ 아래의 검증 설치본이며 사용자 ~/.local 설치본을 교체한 것은 아니다.
 
-| 호스트 | 빌드·설치 소비자 | 실제 실행 |
-| --- | --- | --- |
-| macOS/Cocoa, arm64 | 라이브러리·AOT 앱·설치 소비자 통과 | Metal 창, 타이머, worker 결과 42, resize, 디스플레이 프레임, capture, 정상 종료 통과 |
-| Web/Wasm pthread | 라이브러리·AOT 앱·설치 소비자 통과 | Chrome에서 타이머, worker 결과 42, resize, 프레임 60회, capture, 오류 없는 종료와 실제 Close 버튼 입력 통과 |
-| Linux/Wayland, aarch64 | 직접 Wayland 호스트·AOT ELF·설치 소비자 통과 | 사용자 지시에 따라 생략 |
-| Linux/X11, aarch64 | 회귀 라이브러리·AOT ELF·설치 소비자 통과 | 사용자 지시에 따라 생략 |
-| Windows/Win32, x86_64 | 회귀 라이브러리·AOT PE32+·설치 소비자 통과 | 사용자 지시에 따라 생략 |
-| Android, arm64-v8a | NDK 빌드·의존성 폐쇄·NativeActivity APK 정렬·서명 검사 통과 | 기존 Hello World 성공에 따라 이번 재실행은 생략 |
+- 호스트: macOS/Cocoa, arm64; 빌드·설치 소비자: 라이브러리·AOT 앱·설치 소비자 통과; 실제 실행: Metal 창, 타이머, worker 결과 42, resize, 디스플레이 프레임, capture, 정상 종료 통과
+- 호스트: Web/Wasm pthread; 빌드·설치 소비자: 라이브러리·AOT 앱·설치 소비자 통과; 실제 실행: Chrome에서 타이머, worker 결과 42, resize, 프레임 60회, capture, 오류 없는 종료와 실제 Close 버튼 입력 통과
+- 호스트: Linux/Wayland, aarch64; 빌드·설치 소비자: 직접 Wayland 호스트·AOT ELF·설치 소비자 통과; 실제 실행: 사용자 지시에 따라 생략
+- 호스트: Linux/X11, aarch64; 빌드·설치 소비자: 회귀 라이브러리·AOT ELF·설치 소비자 통과; 실제 실행: 사용자 지시에 따라 생략
+- 호스트: Windows/Win32, x86_64; 빌드·설치 소비자: 회귀 라이브러리·AOT PE32+·설치 소비자 통과; 실제 실행: 사용자 지시에 따라 생략
+- 호스트: Android, arm64-v8a; 빌드·설치 소비자: NDK 빌드·의존성 폐쇄·NativeActivity APK 정렬·서명 검사 통과; 실제 실행: 기존 Hello World 성공에 따라 이번 재실행은 생략
 
 창을 열지 않는 CTest 34/34, ASan+UBSan 계약 검사 7/7, Python 검사 25/25가
 통과했다. Python 수치는 CTest에서 호출한 일부 검사와 중복되므로 이들을 합산하지 않는다.

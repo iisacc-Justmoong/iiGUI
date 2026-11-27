@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/FrameworkBoundary.md",
-    "sha256": "48b918a2af7ea488733238a49b751ebeed8430e45ab4d9733e20f663a3b7207a",
-    "bytes": 51907,
-    "line_count": 516,
+    "sha256": "af2fcea5c0772b29488e33b9f10c235da96dfb1b4a700c92f371c7d4dbd27941",
+    "bytes": 52234,
+    "line_count": 520,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -1389,8 +1389,8 @@
       "raw": "\n"
     },
     {
-      "kind": "paragraph",
       "id": "b000195",
+      "kind": "paragraph",
       "start_line": 475,
       "end_line": 478,
       "raw": "`iiGUI/NativeListView.h`는 주입된 키 색인·행 그리기·편집 필드로 가상 행, 입력,\n편집, 드래그와 수명을 관리한다. 리비전 갱신은 표시 구간의 행을 키로 유지하고\n시각 입력이나 행 문맥이 달라진 경우에만 그 위젯을 갱신한다. 퇴역하면 실행 중인\n콜백이 끝난 뒤 원천·행·편집 세션을 반환한다.\n"
@@ -1487,8 +1487,8 @@
       "raw": "\n"
     },
     {
-      "kind": "paragraph",
       "id": "b000209",
+      "kind": "paragraph",
       "start_line": 492,
       "end_line": 495,
       "raw": "`iiGUI/ListViewport.h`와 `iiGUI/ListDrag.h`는 주입된 불변 행과 키 색인을 공유해\n가시 범위와 드래그 후보를 계산한다. 높이가 일정한 목록은 위치를 산술로 계산한다.\n가변 높이는 측정된 행의 누적 높이와 이진 탐색을 사용한다. 스크롤·선택·편집·드래그가\n전체 행 벡터를 다시 생성할 필요가 없다.\n"
@@ -1632,6 +1632,20 @@
       "start_line": 516,
       "end_line": 516,
       "raw": "`iiGUI/NativeWheelScrollGuard.h`는 자신 안의 스크롤 뷰에 정규화된 휠을 전달한다. 경계에서 이벤트를 소비할지 상위 스크롤로 넘길지를 설정할 수 있으며 비활성화 시 기본 스크롤 경로를 유지한다. 대상을 바꾸거나 퇴역한 뒤 오래된 관찰 결과는 보내지 않는다.\n"
+    },
+    {
+      "id": "b000230",
+      "kind": "blank",
+      "start_line": 517,
+      "end_line": 517,
+      "raw": "\n"
+    },
+    {
+      "id": "b000231",
+      "kind": "paragraph",
+      "start_line": 518,
+      "end_line": 520,
+      "raw": "경고창 모델은 콘텐츠와 액션 사이에 별도 구분선의 위치·너비·두께를 계산한다.\n두 액션과 단일 액션은 콘텐츠 좌우 여백에 맞추고 세 액션은 전체 폭을 사용한다.\n구분선의 색상과 두께는 호출자가 제공하며 카드 테두리의 두께와 독립적이다.\n"
     }
   ],
   "outline": [
@@ -1673,7 +1687,7 @@
       {
         "block_id": "b000003",
         "line": 6,
-        "text": "C++ 애플리케이션에서 사용할 수 있고 LVUI 타입·컴파일러에 의존하지 않는다.",
+        "text": "C++ 애플리케이션에서 사용할 수 있고 LVUI 타입·컴파일러에 의존하지 않는다. `<iiGUI>`는 Qt 키워드 매크로를 보존하여 Qt 헤더 뒤에 포함할 수 있다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },

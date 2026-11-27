@@ -1,6 +1,7 @@
 #pragma once
 #include <iiGUI/AlertModel.h>
 #include <iiGUI/NativeAlertButtonView.h>
+#include <iiGUI/NativeDivider.h>
 #include <iiGUI/NativeImageView.h>
 #include <iiGUI/NativeWidgets.h>
 #include <iiGUI/Text.h>
@@ -103,6 +104,7 @@ class BasicNativeAlert final {
         std::shared_ptr<NativeIconCache> icons=std::make_shared<NativeIconCache>();
         ii::gui::Widget root, content, title, description;
         std::optional<NativeImage> icon;
+        std::optional<NativeDivider> divider;
         std::array<std::optional<NativeAlertButton>, 3> actions;
         NativeAlertCallbacks callbacks;
         std::string font_family;
@@ -183,7 +185,7 @@ class BasicNativeAlert final {
     [[nodiscard]] static ii::core::Result<void> layout(const std::shared_ptr<State>& state,double width,std::uint64_t revision) {
         try {
         auto prepared=state->prepared;
-        if(state->retired||!prepared||!state->icon)return {};
+        if(state->retired||!prepared||!state->icon||!state->divider)return {};
         const auto current=[&]{return !state->retired&&state->revision==revision&&state->prepared==prepared;};
         const auto& c=prepared->model.configuration();const auto text_width=(std::max)(0.,width-2*c.text_padding);
         auto title=measure(c.title,text_width,prepared->title,state->font_family);
@@ -201,6 +203,7 @@ class BasicNativeAlert final {
         done=step([&]{return state->icon->root().set_frame(rect(result->icon));});if(!done)return std::unexpected(done.error());if(!*done)return {};
         done=step([&]{return state->title.set_frame(rect(result->title));});if(!done)return std::unexpected(done.error());if(!*done)return {};
         done=step([&]{return state->description.set_frame(rect(result->description));});if(!done)return std::unexpected(done.error());if(!*done)return {};
+        done=step([&]{return state->divider->root().set_frame(rect(result->divider));});if(!done)return std::unexpected(done.error());if(!*done)return {};
         for(unsigned index=0;index<3;++index){
             done=step([&]{return state->actions[index]->root().set_frame(rect(result->actions[index]));});
             if(!done)return std::unexpected(done.error());if(!*done)return {};
@@ -225,6 +228,13 @@ class BasicNativeAlert final {
         result = step([&] { return state->title.set_label_options(prepared->title); });
         if (!result || !*result) return result;
         result = step([&] { return state->description.set_label_options(prepared->description); });
+        if (!result || !*result) return result;
+        result = step([&] {
+            DividerConfiguration line;
+            line.length=0;line.thickness=c.metrics.divider_thickness;line.cross_padding=0;
+            line.color=host_color(c.palette.divider);
+            return state->divider->set_options(line);
+        });
         if (!result || !*result) return result;
         result = step([&] { return state->title.set_visible(!c.title.empty()); });
         if (!result || !*result) return result;
@@ -291,6 +301,11 @@ public:
             if (!title) return std::unexpected(title.error()); state->title = *title;
             auto description = builder.label(*content, name("description"), state->prepared->description);
             if (!description) return std::unexpected(description.error()); state->description = *description;
+            DividerConfiguration line;
+            line.length=0;line.thickness=state->prepared->model.configuration().metrics.divider_thickness;line.cross_padding=0;
+            line.color=host_color(state->prepared->model.configuration().palette.divider);
+            auto divider=NativeDivider::create(builder,*content,name("divider"),line);
+            if(!divider)return std::unexpected(divider.error());state->divider=std::move(*divider);
             for (unsigned index = 0; index < 3; ++index) {
                 NativeAlertButtonCallbacks button_callbacks;
                 button_callbacks.method = [weak, index](const AlertButtonEvent& event) {
@@ -322,7 +337,7 @@ public:
             if (auto published = builder.on_publish([weak] { if (auto state = weak.lock()) state->live = true; }); !published) return std::unexpected(published.error());
             if (auto retired = builder.on_retire([weak] { if (auto state = weak.lock()) {
                     state->live=false;state->retired=true;state->prepared.reset();state->icons.reset();state->authored=AlertInput{};
-                    state->callbacks={};state->icon.reset();for(auto& action:state->actions)action.reset();
+                    state->callbacks={};state->icon.reset();state->divider.reset();for(auto& action:state->actions)action.reset();
                 }}); !retired) return std::unexpected(retired.error());
             return BasicNativeAlert(std::move(state));
         } catch (...) {

@@ -30,6 +30,7 @@ def main():
         'nativeRead':'(JJII)Ljava/lang/String;',
         'nativeCommand':'(JJILjava/lang/String;II)Z',
         'attach':'(Landroid/app/Activity;J)V',
+        'attachToParent':'(Landroid/app/Activity;JLandroid/view/ViewGroup;)V',
         'update':'(Landroid/app/Activity;JJIIIIIIZ)V',
         'detach':'(Landroid/app/Activity;J)V',
     }

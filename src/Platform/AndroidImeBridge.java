@@ -33,14 +33,25 @@ public final class AndroidImeBridge {
     public static void attach(final Activity activity, final long token) {
         activity.runOnUiThread(new Runnable() {
             @Override public void run() {
-                if (activity.isFinishing() || VIEWS.containsKey(token)) return;
                 View root = activity.findViewById(android.R.id.content);
                 if (!(root instanceof ViewGroup)) return;
-                ImeView view = new ImeView(activity, token);
-                ((ViewGroup) root).addView(view, new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.LEFT));
-                VIEWS.put(token, new WeakReference<>(view));
+                attachOnUi(activity,token,(ViewGroup)root);
             }
         });
+    }
+
+    /** The explicit parent belongs to the secondary Dialog/Presentation window. */
+    public static void attachToParent(final Activity activity, final long token, final ViewGroup parent) {
+        activity.runOnUiThread(new Runnable() {
+            @Override public void run() { attachOnUi(activity,token,parent); }
+        });
+    }
+
+    private static void attachOnUi(Activity activity,long token,ViewGroup parent) {
+        if (parent==null || activity.isFinishing() || VIEWS.containsKey(token)) return;
+        ImeView view = new ImeView(activity, token);
+        parent.addView(view, new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.LEFT));
+        VIEWS.put(token, new WeakReference<>(view));
     }
 
     public static void update(final Activity activity, final long token, final long generation,

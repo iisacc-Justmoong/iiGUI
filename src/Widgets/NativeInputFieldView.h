@@ -195,7 +195,7 @@ class BasicNativeInputField final {
                 const auto fill=color(state->hovered?options.palette.hover:options.palette.background,view.enabled);
                 drawing->panels.push_back({{0,0,width,height},fill,fill,float((std::min)({radius,double(width)/2,double(height)/2}))});
             }
-            if(view.focused){const auto focus=color(options.palette.focus,view.enabled);drawing->panels.push_back({{0,0,width,height},focus,focus,
+            if(view.focused&&view.focus_visible){const auto focus=color(options.palette.focus,view.enabled);drawing->panels.push_back({{0,0,width,height},focus,focus,
                 float((std::min)({radius,double(width)/2,double(height)/2})),float((std::min)({1.5,double(width)/2,double(height)/2}))});}
             const auto area=viewport(options,view.size,state->layout);
             if(area.width<=0||area.height<=0)return std::shared_ptr<const ii::gui::WidgetDrawing>(std::move(drawing));

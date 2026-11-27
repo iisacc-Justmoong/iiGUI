@@ -6,6 +6,8 @@
 #include "WaylandPoll.h"
 #include "WaylandConnectionRegistry.h"
 #include "WaylandTouch.h"
+#include "WaylandFileDrop.h"
+#include "ClipboardMimeMap.h"
 #include "WindowChromeGeometry.h"
 #include "xdg-shell-client-protocol.h"
 #include "text-input-unstable-v3-client-protocol.h"
@@ -73,9 +75,15 @@ struct WaylandConnection::Impl final : WaylandWaitSource {
     struct Output {Impl* owner;wl_output* native;int scale=1;int width=0,height=0,transform=0;
         int pending_width=0,pending_height=0,pending_transform=0;};
     std::map<std::uint32_t,std::unique_ptr<Output>> outputs;std::set<wl_output*> entered;
-    struct Offer {wl_data_offer* native=nullptr;std::set<std::string> types;~Offer(){if(native)wl_data_offer_destroy(native);}};
-    std::map<wl_data_offer*,std::unique_ptr<Offer>> offers;Offer* selected=nullptr;
-    struct Source {Impl* owner;wl_data_source* native=nullptr;ClipboardContent content;~Source(){if(native)wl_data_source_destroy(native);}};
+    struct Offer {wl_data_offer* native=nullptr;std::set<std::string> types;std::uint32_t action=0;~Offer(){if(native)wl_data_offer_destroy(native);}};
+    std::map<wl_data_offer*,std::unique_ptr<Offer>> offers;Offer* selected=nullptr;Offer* dragging=nullptr;
+    // Keep the offer alive until the asynchronous URI-list pipe reaches EOF.
+    struct DropReceive final {
+        int fd=-1;wl_data_offer* offer=nullptr;double x=0,y=0;std::string bytes;
+        runtime::Clock::time_point expires=runtime::Clock::now()+std::chrono::seconds(2);
+    };
+    std::optional<DropReceive> drop_receive;
+    struct Source {Impl* owner;wl_data_source* native=nullptr;std::map<std::string,std::shared_ptr<const std::string>,std::less<>> formats;~Source(){if(native)wl_data_source_destroy(native);}};
     std::vector<std::unique_ptr<Source>> sources;
     struct Send {int fd;std::shared_ptr<const std::string> bytes;std::size_t offset=0;runtime::Clock::time_point expires=runtime::Clock::now()+std::chrono::seconds(2);};
     std::vector<Send> sends;
@@ -86,7 +94,7 @@ struct WaylandConnection::Impl final : WaylandWaitSource {
     void require()const{if(owner!=std::this_thread::get_id())throw std::logic_error("Wayland access requires its owner thread");}
     template<class F>void guard(F&& work)noexcept{try{work();}catch(const std::exception& e){failure=e.what();}catch(...){failure="Wayland callback failed";}}
     ~Impl(){
-        cancel_frame();for(const auto& send:sends)::close(send.fd);sources.clear();offers.clear();
+        cancel_frame();for(const auto& send:sends)::close(send.fd);if(drop_receive)::close(drop_receive->fd);sources.clear();offers.clear();
         if(text_input)zwp_text_input_v3_destroy(text_input);if(text_manager)zwp_text_input_manager_v3_destroy(text_manager);
         if(device)wl_data_device_release(device);if(manager)wl_data_device_manager_destroy(manager);
         if(pointer)wl_pointer_release(pointer);if(keyboard)wl_keyboard_release(keyboard);if(touch)wl_touch_release(touch);if(seat)wl_seat_release(seat);
@@ -225,10 +233,22 @@ struct WaylandConnection::Impl final : WaylandWaitSource {
         static const xdg_toplevel_listener top_listener{.configure=+[](void* raw,xdg_toplevel*,int width,int height,wl_array* states){auto& self=*static_cast<Impl*>(raw);self.guard([&]{self.extent=wayland_configure_size(self.extent,width,height);self.fullscreen=false;self.maximized=false;self.active=false;if(states->size%sizeof(std::uint32_t)||states->size>4096)throw std::runtime_error("Invalid xdg toplevel state list");const auto* values=static_cast<const std::uint32_t*>(states->data);for(std::size_t i=0;i<states->size/sizeof(std::uint32_t);++i){if(values[i]==XDG_TOPLEVEL_STATE_FULLSCREEN)self.fullscreen=true;if(values[i]==XDG_TOPLEVEL_STATE_MAXIMIZED)self.maximized=true;if(values[i]==XDG_TOPLEVEL_STATE_ACTIVATED)self.active=true;}if(self.requested_maximize&&*self.requested_maximize==self.maximized)self.requested_maximize.reset();});},.close=+[](void* raw,xdg_toplevel*){auto& self=*static_cast<Impl*>(raw);self.guard([&]{if(self.callbacks.close)self.callbacks.close();});},.configure_bounds=+[](void*,xdg_toplevel*,int,int){},.wm_capabilities=+[](void*,xdg_toplevel*,wl_array*){}};
         xdg_toplevel_add_listener(top,&top_listener,this);xdg_toplevel_set_title(top,options.title.c_str());xdg_toplevel_set_app_id(top,"com.iisacc.iiGUI");xdg_toplevel_set_min_size(top,int(options.minimum_size.width),int(options.minimum_size.height));wl_surface_commit(surface);dispatch();
     }
+    // Retire a data offer only when neither clipboard nor a drag owns it.
+    void release_offer(wl_data_offer* value){
+        if(!value||(selected&&selected->native==value)||(dragging&&dragging->native==value)||
+           (drop_receive&&drop_receive->offer==value))return;
+        offers.erase(value);
+    }
+    void cancel_drop(){
+        if(!drop_receive)return;
+        const auto offer=drop_receive->offer;::close(drop_receive->fd);drop_receive.reset();release_offer(offer);
+    }
     void expire_transfers(){const auto now=runtime::Clock::now();
         for(auto it=sends.begin();it!=sends.end();){
             if(now>=it->expires){::close(it->fd);it=sends.erase(it);}else ++it;
-        }}
+        }
+        if(drop_receive&&now>=drop_receive->expires)cancel_drop();
+    }
     int descriptor() const override { require(); if(!display)throw std::logic_error("Wayland connection is not open");return wl_display_get_fd(display); }
     void dispatch() override {require();if(wl_display_dispatch_pending(display)<0)throw std::runtime_error("Wayland dispatch failed");
         // Defer no-redraw commits until all pending xdg configure events have
@@ -249,10 +269,14 @@ struct WaylandConnection::Impl final : WaylandWaitSource {
         if(repeat_key){const auto repeat=deadline_timeout(repeat_at);timeout=timeout<0?repeat:std::min(timeout,repeat);}
         const auto now=runtime::Clock::now();
         for(const auto& send:sends)timeout=limit_wayland_deadline(timeout,now,send.expires);
+        if(drop_receive)timeout=limit_wayland_deadline(timeout,now,drop_receive->expires);
         return timeout;
     }
     void append_writable(std::vector<WaylandWaitFd>& fds) const override {
         for(const auto& send:sends)fds.push_back({.fd=send.fd,.write=true});
+    }
+    void append_readable(std::vector<WaylandWaitFd>& fds) const override {
+        if(drop_receive)fds.push_back({.fd=drop_receive->fd,.read=true});
     }
     void writable(int fd,bool error) override {
         const auto it=std::find_if(sends.begin(),sends.end(),[fd](const Send& value){return value.fd==fd;});
@@ -265,6 +289,38 @@ struct WaylandConnection::Impl final : WaylandWaitSource {
             finished=finished||it->offset==it->bytes->size();
         }
         if(finished){::close(it->fd);sends.erase(it);}
+    }
+    // Read every available byte before treating a pipe hangup as end of input.
+    // No partial list is emitted on timeout, invalid data, or transfer failure.
+    void readable(int fd,bool error) override {
+        if(!drop_receive||drop_receive->fd!=fd)return;
+        char buffer[16384];
+        for(;;){
+            const auto count=::read(fd,buffer,sizeof(buffer));
+            if(count>0){
+                constexpr std::size_t maximum=8*1024*1024;
+                if(std::size_t(count)>maximum-drop_receive->bytes.size()){cancel_drop();return;}
+                drop_receive->bytes.append(buffer,std::size_t(count));
+                drop_receive->expires=runtime::Clock::now()+std::chrono::seconds(2);
+                continue;
+            }
+            if(count==0){
+                auto completed=std::move(*drop_receive);::close(completed.fd);drop_receive.reset();
+                const auto paths=wayland_file_uris(completed.bytes);
+                ClipboardContent content;if(paths)content.files=*paths;
+                const bool accepted=paths&&!content.files.empty()&&valid_clipboard(content);
+                // A COPY action was negotiated before receiving, even when
+                // the application rejects malformed or empty content.
+                wl_data_offer_finish(completed.offer);
+                release_offer(completed.offer);
+                if(accepted){WidgetInput input{.kind=WidgetInputKind::drop,.x=completed.x,.y=completed.y};
+                    input.content=std::make_shared<ClipboardContent>(std::move(content));emit(std::move(input));}
+                return;
+            }
+            if(errno==EINTR)continue;
+            if(errno==EAGAIN&&!error)return;
+            cancel_drop();return;
+        }
     }
     void read_events() override { if(wl_display_read_events(display)<0)throw std::runtime_error("Wayland read failed"); }
     void cancel() noexcept override { wl_display_cancel_read(display); }
@@ -330,10 +386,37 @@ const wl_touch_listener WaylandConnection::Impl::touch_listener{
     .orientation=+[](void*,wl_touch*,std::int32_t,wl_fixed_t){}
 };
 const wl_data_device_listener WaylandConnection::Impl::device_listener{
-    .data_offer=+[](void* raw,wl_data_device*,wl_data_offer* native){auto& self=*static_cast<Impl*>(raw);self.guard([&]{if(self.offers.size()>=32)throw std::runtime_error("Too many Wayland offers");auto offer=std::make_unique<Offer>();offer->native=native;static const wl_data_offer_listener listener{.offer=+[](void* raw,wl_data_offer*,const char* mime){auto& offer=*static_cast<Offer*>(raw);if(offer.types.size()<128&&mime&&std::strlen(mime)<128)offer.types.insert(mime);},.source_actions=+[](void*,wl_data_offer*,std::uint32_t){},.action=+[](void*,wl_data_offer*,std::uint32_t){}};wl_data_offer_add_listener(native,&listener,offer.get());self.offers.emplace(native,std::move(offer));});},
-    .enter=+[](void*,wl_data_device*,std::uint32_t,wl_surface*,wl_fixed_t,wl_fixed_t,wl_data_offer* offer){if(offer)wl_data_offer_accept(offer,0,nullptr);},
-    .leave=+[](void*,wl_data_device*){},.motion=+[](void*,wl_data_device*,std::uint32_t,wl_fixed_t,wl_fixed_t){},.drop=+[](void*,wl_data_device*){},
-    .selection=+[](void* raw,wl_data_device*,wl_data_offer* offer){auto& self=*static_cast<Impl*>(raw);self.selected=nullptr;if(auto it=self.offers.find(offer);it!=self.offers.end())self.selected=it->second.get();std::erase_if(self.offers,[&](const auto& pair){return pair.first!=offer;});}
+    .data_offer=+[](void* raw,wl_data_device*,wl_data_offer* native){auto& self=*static_cast<Impl*>(raw);self.guard([&]{if(self.offers.size()>=32)throw std::runtime_error("Too many Wayland offers");auto offer=std::make_unique<Offer>();offer->native=native;static const wl_data_offer_listener listener{.offer=+[](void* raw,wl_data_offer*,const char* mime){auto& offer=*static_cast<Offer*>(raw);if(offer.types.size()<128&&mime&&std::strlen(mime)<128)offer.types.insert(mime);},.source_actions=+[](void*,wl_data_offer*,std::uint32_t){},.action=+[](void* raw,wl_data_offer*,std::uint32_t action){static_cast<Offer*>(raw)->action=action;}};wl_data_offer_add_listener(native,&listener,offer.get());self.offers.emplace(native,std::move(offer));});},
+    .enter=+[](void* raw,wl_data_device*,std::uint32_t serial,wl_surface* surface,wl_fixed_t x,wl_fixed_t y,wl_data_offer* offer){
+        auto& self=*static_cast<Impl*>(raw);self.guard([&]{
+            const auto previous=self.dragging?self.dragging->native:nullptr;self.dragging=nullptr;self.release_offer(previous);
+            auto it=self.offers.find(offer);
+            if(surface!=self.surface||self.drop_receive||it==self.offers.end()||!it->second->types.contains("text/uri-list")){
+                if(offer)wl_data_offer_accept(offer,serial,nullptr);self.release_offer(offer);return;
+            }
+            self.dragging=it->second.get();self.x=wl_fixed_to_double(x);self.y=wl_fixed_to_double(y);
+            wl_data_offer_set_actions(offer,WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY,WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
+            wl_data_offer_accept(offer,serial,"text/uri-list");
+        });
+    },
+    .leave=+[](void* raw,wl_data_device*){auto& self=*static_cast<Impl*>(raw);self.guard([&]{const auto offer=self.dragging?self.dragging->native:nullptr;self.dragging=nullptr;self.release_offer(offer);});},
+    .motion=+[](void* raw,wl_data_device*,std::uint32_t,wl_fixed_t x,wl_fixed_t y){auto& self=*static_cast<Impl*>(raw);if(self.dragging){self.x=wl_fixed_to_double(x);self.y=wl_fixed_to_double(y);}},
+    .drop=+[](void* raw,wl_data_device*){auto& self=*static_cast<Impl*>(raw);self.guard([&]{
+        if(!self.dragging||self.drop_receive)return;
+        auto* offer=self.dragging->native;const auto action=self.dragging->action;self.dragging=nullptr;
+        if(action!=WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY){self.release_offer(offer);return;}
+        int pipes[2];if(::pipe(pipes)<0){self.release_offer(offer);return;}
+        struct Close{int fd;~Close(){if(fd>=0)::close(fd);}} reader{pipes[0]},writer{pipes[1]};
+        nonblocking(reader.fd);
+        self.drop_receive.emplace(DropReceive{reader.fd,offer,self.x,self.y});reader.fd=-1;
+        wl_data_offer_receive(offer,"text/uri-list",writer.fd);
+        if(wl_display_flush(self.display)<0&&errno!=EAGAIN)self.cancel_drop();
+    });},
+    .selection=+[](void* raw,wl_data_device*,wl_data_offer* offer){auto& self=*static_cast<Impl*>(raw);self.guard([&]{
+        const auto previous=self.selected?self.selected->native:nullptr;self.selected=nullptr;
+        if(auto it=self.offers.find(offer);it!=self.offers.end())self.selected=it->second.get();
+        if(previous!=offer)self.release_offer(previous);
+    });}
 };
 WaylandConnection::WaylandConnection():impl_(std::make_unique<Impl>()){impl_->connection=this;}
 WaylandConnection::~WaylandConnection(){connections.remove(this);}
@@ -450,10 +533,57 @@ core::Result<ClipboardContent> WaylandConnection::clipboard(){
 core::Result<void> WaylandConnection::clipboard(const ClipboardContent& value){
     impl_->require();if(!valid_clipboard(value))return core::fail(core::ErrorCode::invalid_argument,"Invalid clipboard data");
     if(!value.files.empty()||!value.image.empty())return core::fail(core::ErrorCode::unsupported,"Wayland clipboard currently supports UTF-8 text and URLs");
+    MultiFormatClipboardData payload;payload.content=value;
+    if(payload.content.text.empty()&&!payload.content.url.empty())payload.content.text=payload.content.url;
+    return clipboard_formats(payload);
+}
+core::Result<MultiFormatClipboardData> WaylandConnection::clipboard_formats(const std::vector<std::string>& names){
+    impl_->require();
+    if(auto probe=clipboard_mime_decode({},names);!probe)return std::unexpected(probe.error());
+    if(!impl_->selected)return MultiFormatClipboardData{};
+    const auto identity=impl_->selected->native;
+    std::vector<std::string> wanted{"text/plain;charset=utf-8","text/plain","text/uri-list","image/png","image/tiff","image/jpeg","image/bmp"};
+    for(const auto& name:names)if(std::ranges::find(wanted,name)==wanted.end())wanted.push_back(name);
+    ClipboardMimeMap values;std::size_t total=0;constexpr std::size_t budget=std::size_t{288}*1024*1024;
+    for(const auto& mime:wanted){
+        if(!impl_->selected||impl_->selected->native!=identity)return core::fail(core::ErrorCode::busy,"Wayland clipboard changed during reading");
+        if(!impl_->selected->types.contains(mime))continue;
+        int pipes[2];if(pipe2(pipes,O_CLOEXEC|O_NONBLOCK)<0)return core::fail(core::ErrorCode::failed,"Cannot create clipboard transfer pipe");
+        struct Close{int fd;~Close(){if(fd>=0)::close(fd);}}reader{pipes[0]},writer{pipes[1]};
+        wl_data_offer_receive(identity,mime.c_str(),writer.fd);::close(writer.fd);writer.fd=-1;
+        std::vector<std::uint8_t> bytes;auto limit=runtime::Clock::now()+std::chrono::seconds(2);char buffer[8192];bool complete=false;
+        while(runtime::Clock::now()<limit){
+            const auto count=::read(reader.fd,buffer,sizeof(buffer));
+            if(count>0){
+                if(std::size_t(count)>budget-total||std::size_t(count)>maximum_clipboard_text_bytes-bytes.size())
+                    return core::fail(core::ErrorCode::out_of_range,"Wayland clipboard exceeds its byte budget");
+                bytes.insert(bytes.end(),buffer,buffer+count);total+=std::size_t(count);limit=runtime::Clock::now()+std::chrono::seconds(2);
+            }else if(count==0){complete=true;break;}
+            else if(errno!=EINTR&&errno!=EAGAIN)return core::fail(core::ErrorCode::failed,"Wayland clipboard pipe failed");
+            else impl_->wait(reader.fd,deadline_timeout(limit));
+        }
+        if(!complete)return core::fail(core::ErrorCode::failed,"Wayland clipboard owner timed out");
+        if(!impl_->selected||impl_->selected->native!=identity)return core::fail(core::ErrorCode::busy,"Wayland clipboard changed during reading");
+        values.emplace(mime,std::move(bytes));
+    }
+    return clipboard_mime_decode(values,names);
+}
+core::Result<void> WaylandConnection::clipboard_formats(const MultiFormatClipboardData& value){
+    impl_->require();auto encoded=clipboard_mime_encode(value);if(!encoded)return std::unexpected(encoded.error());
     if(!impl_->device||!impl_->serial)return core::fail(core::ErrorCode::busy,"Wayland clipboard requires a seat input serial");
+    if(encoded->empty()){wl_data_device_set_selection(impl_->device,nullptr,impl_->serial);wl_display_flush(impl_->display);return {};}
     if(impl_->sources.size()>=16)return core::fail(core::ErrorCode::busy,"Too many active clipboard sources");
-    auto source=std::make_unique<Impl::Source>();source->owner=impl_.get();source->content=value;source->native=wl_data_device_manager_create_data_source(impl_->manager);
-    static const wl_data_source_listener listener{.target=+[](void*,wl_data_source*,const char*){},.send=+[](void* raw,wl_data_source*,const char* mime,int fd){auto& source=*static_cast<Impl::Source*>(raw);source.owner->guard([&]{if(!mime||(std::strcmp(mime,"text/plain;charset=utf-8")&&std::strcmp(mime,"text/plain"))||source.owner->sends.size()>=16){::close(fd);return;}struct Close{int fd;~Close(){if(fd>=0)::close(fd);}}close{fd};nonblocking(fd);source.owner->sends.push_back({fd,std::make_shared<const std::string>(source.content.text.empty()?source.content.url:source.content.text)});close.fd=-1;});},.cancelled=+[](void* raw,wl_data_source*){auto& source=*static_cast<Impl::Source*>(raw);auto* owner=source.owner;std::erase_if(owner->sources,[&](const auto& p){return p.get()==&source;});},.dnd_drop_performed=+[](void*,wl_data_source*){},.dnd_finished=+[](void*,wl_data_source*){},.action=+[](void*,wl_data_source*,std::uint32_t){}};
-    wl_data_source_add_listener(source->native,&listener,source.get());wl_data_source_offer(source->native,"text/plain;charset=utf-8");wl_data_source_offer(source->native,"text/plain");wl_data_device_set_selection(impl_->device,source->native,impl_->serial);impl_->sources.push_back(std::move(source));wl_display_flush(impl_->display);return {};
+    auto source=std::make_unique<Impl::Source>();source->owner=impl_.get();
+    for(const auto& [name,bytes]:*encoded)source->formats.emplace(name,std::make_shared<const std::string>(bytes.begin(),bytes.end()));
+    source->native=wl_data_device_manager_create_data_source(impl_->manager);
+    if(!source->native)return core::fail(core::ErrorCode::failed,"Cannot create Wayland clipboard source");
+    static const wl_data_source_listener listener{.target=+[](void*,wl_data_source*,const char*){},.send=+[](void* raw,wl_data_source*,const char* mime,int fd){auto& source=*static_cast<Impl::Source*>(raw);source.owner->guard([&]{
+        struct Close{int fd;~Close(){if(fd>=0)::close(fd);}}close{fd};
+        if(!mime||source.owner->sends.size()>=16)return;auto found=source.formats.find(mime);if(found==source.formats.end())return;
+        nonblocking(fd);source.owner->sends.push_back({fd,found->second});close.fd=-1;
+    });},.cancelled=+[](void* raw,wl_data_source*){auto& source=*static_cast<Impl::Source*>(raw);auto* owner=source.owner;std::erase_if(owner->sources,[&](const auto& p){return p.get()==&source;});},.dnd_drop_performed=+[](void*,wl_data_source*){},.dnd_finished=+[](void*,wl_data_source*){},.action=+[](void*,wl_data_source*,std::uint32_t){}};
+    wl_data_source_add_listener(source->native,&listener,source.get());
+    for(const auto& [mime,bytes]:source->formats)wl_data_source_offer(source->native,mime.c_str());
+    wl_data_device_set_selection(impl_->device,source->native,impl_->serial);impl_->sources.push_back(std::move(source));wl_display_flush(impl_->display);return {};
 }
 }

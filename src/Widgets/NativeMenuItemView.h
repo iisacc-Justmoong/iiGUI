@@ -119,7 +119,7 @@ class BasicNativeMenuItem final {
     }
     [[nodiscard]] static ii::core::Result<std::shared_ptr<const ii::gui::WidgetDrawing>> paint(const Snapshot& value,const ii::gui::WidgetPaintState& state){
         try{
-            const auto& c=value->model.configuration();const auto visual=value->model.visual({state.enabled,state.hovered,state.pressed,state.focused});
+            const auto& c=value->model.configuration();const auto visual=value->model.visual({state.enabled,state.hovered,state.pressed,(state.focused&&state.focus_visible)});
             const auto measure=[&](std::string_view text)->ii::core::Result<ii::gui::TextMetrics>{return ii::gui::measure_text_layout({.text=std::string(text),
                 .font_size=float(c.font_size),.font_weight=c.font_weight,.font_family=state.font_family,.line_height=float(c.line_height),.elide_right=true});};
             double lw=0,lh=0,sw=0,sh=0;

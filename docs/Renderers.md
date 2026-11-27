@@ -16,11 +16,9 @@ Android는 NativeActivity/Vulkan, Web은 C++23 AOT Wasm/OffscreenCanvas/WebGL2�
 확장되었다. Web에는 브라우저 API bridge가 존재한다. 새 대상의 지원 범위·선택·제약은
 [HostPlatforms.md](HostPlatforms.md)를 기준으로 삼는다.
 
-| Platform | Window/text host | Automatic graphics selection |
-|---|---|---|
-| macOS | Cocoa/AppKit, native text shaping, NSView/CAMetalLayer | Metal, then Vulkan/MoltenVK on native accelerator failure |
-| Windows | Win32, DirectWrite/Direct2D, native child HWND | Direct3D 11 hardware, then Vulkan on native accelerator failure |
-| Linux | Wayland/xdg-shell 또는 X11, Pango/Cairo | Vulkan directly |
+- Platform: macOS; Window/text host: Cocoa/AppKit, native text shaping, NSView/CAMetalLayer; Automatic graphics selection: Metal, then Vulkan/MoltenVK on native accelerator failure
+- Platform: Windows; Window/text host: Win32, DirectWrite/Direct2D, native child HWND; Automatic graphics selection: Direct3D 11 hardware, then Vulkan on native accelerator failure
+- Platform: Linux; Window/text host: Wayland/xdg-shell 또는 X11, Pango/Cairo; Automatic graphics selection: Vulkan directly
 
 The previous Linux EGL/GLES renderer is retired from this source. WARP is no
 longer the automatic Windows fallback. `GraphicsApi::opengl_es3` retains its

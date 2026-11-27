@@ -1,5 +1,6 @@
 #pragma once
 #include "AndroidKeyboard.h"
+#include <iiGUI/AndroidSecondaryWindowHost.h>
 #include <android/input.h>
 #include <android/keycodes.h>
 #include <optional>
@@ -26,6 +27,24 @@ inline WidgetKey android_keyboard_key(std::int32_t code) noexcept {
     case AKEYCODE_CUT:return WidgetKey::cut;
     default:return WidgetKey::none;
     }
+}
+inline std::optional<AndroidKeyboardFrame> android_secondary_keyboard_frame(const AndroidSecondaryWindowEvent& event){
+    if(event.action!=AKEY_EVENT_ACTION_DOWN&&event.action!=AKEY_EVENT_ACTION_UP)return std::nullopt;
+    const auto meta=event.modifiers;
+    constexpr auto shift=AMETA_SHIFT_ON|AMETA_SHIFT_LEFT_ON|AMETA_SHIFT_RIGHT_ON;
+    constexpr auto control=AMETA_CTRL_ON|AMETA_CTRL_LEFT_ON|AMETA_CTRL_RIGHT_ON;
+    constexpr auto alt=AMETA_ALT_ON|AMETA_ALT_LEFT_ON|AMETA_ALT_RIGHT_ON;
+    constexpr auto command=AMETA_META_ON|AMETA_META_LEFT_ON|AMETA_META_RIGHT_ON;
+    AndroidKeyboardFrame frame;frame.down=event.action==AKEY_EVENT_ACTION_DOWN;
+    frame.canceled=(event.flags&AKEY_EVENT_FLAG_CANCELED)!=0;frame.key=android_keyboard_key(event.key_code);
+    frame.paste=event.key_code==AKEYCODE_PASTE;frame.device=event.device;
+    frame.timestamp=double(event.event_time_ms)/1000.;
+    frame.shift=(meta&shift)!=0;frame.control=(meta&control)!=0;frame.alt=(meta&alt)!=0;frame.meta=(meta&command)!=0;
+    frame.alt_graph=frame.alt&&(meta&AMETA_ALT_RIGHT_ON)!=0;
+    frame.character=std::uint32_t(event.unicode);frame.shortcut=std::uint32_t(event.shortcut);
+    if(frame.key==WidgetKey::none&&(frame.character||frame.shortcut))frame.key=WidgetKey::character;
+    if(frame.key==WidgetKey::none&&!frame.paste)return std::nullopt;
+    return frame;
 }
 template<class KeyMap>
 std::optional<AndroidKeyboardFrame> android_keyboard_frame(const AInputEvent* event,KeyMap& map){

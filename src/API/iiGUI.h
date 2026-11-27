@@ -4,6 +4,12 @@
 #include <iiGUI/Motion.h>
 #include <iiGUI/Host.h>
 #include <iiGUI/NativeWidgets.h>
+#include <iiGUI/EditTargets.h>
+#include <iiGUI/CanvasClipboard.h>
+#include <iiGUI/IOSNamedPickers.h>
+#include <iiGUI/AndroidDocumentPicker.h>
+#include <iiGUI/AndroidSecondaryWindowHost.h>
+#include <iiGUI/MobilePresentationHostAdapter.h>
 #include <iiGUI/Painter.h>
 #include <iiGUI/PaintView.h>
 #include <iiGUI/NativeView.h>

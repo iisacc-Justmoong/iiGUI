@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/ClipboardCapacity.md",
-    "sha256": "efc561ca3aa9462adc8ebda0336a195f0ca86b87b0cca9c95df023b9d19f87f8",
-    "bytes": 1876,
-    "line_count": 23,
+    "sha256": "581df9c61a3360fd0c0d7bd4f7f49e6cbb1a08d7bfe95df521552e1ec5aa577b",
+    "bytes": 2337,
+    "line_count": 28,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -70,21 +70,35 @@
       "id": "b000007",
       "kind": "paragraph",
       "start_line": 15,
-      "end_line": 17,
-      "raw": "공개 상수 `maximum_clipboard_text_bytes`는 UTF-8 바이트 기준 64 MiB이다. 시스템\n클립보드가 더 작은 제한이나 권한을 적용하면 해당 실패를 그대로 반환한다. 입력\n텍스트를 검증하기 전에 기존 클립보드를 비우지 않는다.\n"
+      "end_line": 18,
+      "raw": "macOS 파일 드롭에서 파일 URL과 이미지·텍스트 미리보기가 함께 제공되면 파일 경로만 읽는다.\n불필요한 미리보기를 요청하거나 크기 제한 때문에 파일 드롭을 거부하지 않는다. 파일이\n없는 이미지 드롭은 이미지 데이터를 읽으며 일반 클립보드 읽기 동작은 그대로 유지한다.\n고유 페이스트보드와 지연 데이터 제공자로 두 경로를 각각 검사한다.\n"
     },
     {
       "id": "b000008",
       "kind": "blank",
-      "start_line": 18,
-      "end_line": 18,
+      "start_line": 19,
+      "end_line": 19,
       "raw": "\n"
     },
     {
       "id": "b000009",
       "kind": "paragraph",
-      "start_line": 19,
+      "start_line": 20,
+      "end_line": 22,
+      "raw": "공개 상수 `maximum_clipboard_text_bytes`는 UTF-8 바이트 기준 64 MiB이다. 시스템\n클립보드가 더 작은 제한이나 권한을 적용하면 해당 실패를 그대로 반환한다. 입력\n텍스트를 검증하기 전에 기존 클립보드를 비우지 않는다.\n"
+    },
+    {
+      "id": "b000010",
+      "kind": "blank",
+      "start_line": 23,
       "end_line": 23,
+      "raw": "\n"
+    },
+    {
+      "id": "b000011",
+      "kind": "paragraph",
+      "start_line": 24,
+      "end_line": 28,
       "raw": "`iiGUI.clipboard_capacity`는 2 MiB 초과와 64 MiB 경계, 잘못된 UTF-8과 NUL을\n검사한다. `iiGUI.clipboard_capacity_mac`은 독립 페이스트보드에서 대용량 다국어\n왕복과 거절 후 보존을 검사한다. Web 경로는 Node의 메모리 전용 클립보드 모의에서\n2 MiB 왕복과 거절 후 보존을 검사했다. iOS 및 Android 경로는 객체 컴파일만 확인했으며,\nWindows·Linux와 실제 브라우저·모바일 장치의 클립보드 실행 검증은 포함하지 않는다.\n"
     }
   ],
@@ -122,8 +136,8 @@
         "context": "paragraph"
       },
       {
-        "block_id": "b000009",
-        "line": 23,
+        "block_id": "b000011",
+        "line": 28,
         "text": "Windows·Linux와 실제 브라우저·모바일 장치의 클립보드 실행 검증은 포함하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"

@@ -10,8 +10,8 @@
   },
   "source": {
     "path": "docs/AndroidHello.md",
-    "sha256": "295d1e93b201919d2829d20ddd812477e4984549c842bd549b3cf1f43b1096f3",
-    "bytes": 16247,
+    "sha256": "b1dd14ec3e2c6a8966c4c07d228ee7c7bd56a04c199ab8f53872e8219f62aec1",
+    "bytes": 16340,
     "line_count": 225,
     "encoding": "utf-8",
     "language": "ko"
@@ -215,7 +215,7 @@
       "kind": "paragraph",
       "start_line": 60,
       "end_line": 68,
-      "raw": "API 24–27에서는 대체 글꼴의 줄 높이를 반영하는 API가 없어 큰 대체 글리프가\n잘릴 수 있다. 글꼴 컬렉션의 첫 번째가 아닌 면 선택은 API 26 이상에서 지원하며,\nAPI 24–25에서는 해당 요청을 오류로 보고한다. 고정 줄 높이가 글리프보다 작을 때도\n해당 줄의 영역에서 잘린다. 편집기용 `TextLine`은 별도로 시스템 배치에 연결되었으며\n[한계와 검증 범위](TextLine.md#android-구현-계약)를 따른다. 하드웨어 키보드는\n[키보드 계약](AndroidKeyboard.md)을 따른다. Android 입력기 연결의 지원 범위와\n기기 미검증 상태는 [입력기 계약](AndroidIME.md)을 따른다. TalkBack 접근성, 파일 선택기,\n다중 창은 구현이 남았다. 클립보드와\n외부 URL의 범위는 호스트 문서에 따른다.\n"
+      "raw": "API 24–27에서는 대체 글꼴의 줄 높이를 반영하는 API가 없어 큰 대체 글리프가\n잘릴 수 있다. 글꼴 컬렉션의 첫 번째가 아닌 면 선택은 API 26 이상에서 지원하며,\nAPI 24–25에서는 해당 요청을 오류로 보고한다. 고정 줄 높이가 글리프보다 작을 때도\n해당 줄의 영역에서 잘린다. 편집기용 `TextLine`은 별도로 시스템 배치에 연결되었으며\n[한계와 검증 범위](TextLine.md#android-구현-계약)를 따른다. 하드웨어 키보드는\n[키보드 계약](AndroidKeyboard.md)을 따른다. Android 입력기 연결의 지원 범위와\n기기 미검증 상태는 [입력기 계약](AndroidIME.md)을 따른다. TalkBack 접근성과 `Host`의\n파일 선택·다중 창 연결은 남았다. 독립 브리지 계약은\n[편집 대상과 모바일 호스트](EditTargetsAndMobileHosts.md), 클립보드와 외부 URL은 호스트 문서를 따른다.\n"
     },
     {
       "id": "b000028",
@@ -885,6 +885,13 @@
         "target": "AndroidIME.md",
         "kind": "relative",
         "line": 66
+      },
+      {
+        "block_id": "b000027",
+        "label": "편집 대상과 모바일 호스트",
+        "target": "EditTargetsAndMobileHosts.md",
+        "kind": "relative",
+        "line": 68
       }
     ],
     "tables": []

@@ -20,6 +20,8 @@
 namespace ii::gui::detail {
 namespace {
 constexpr auto absent=std::numeric_limits<std::size_t>::max();
+// LVUI menu rows add embedded content scopes; bound their ancestry consistently.
+constexpr std::size_t maximum_content_depth=16;
 bool horizontal_kind(WidgetKind k) { return k==WidgetKind::horizontal_stack || k==WidgetKind::tab_bar || k==WidgetKind::segmented_control; }
 bool stack_kind(WidgetKind k) { return k==WidgetKind::vertical_stack || horizontal_kind(k) || k==WidgetKind::overlay_stack || k==WidgetKind::absolute_stack || k==WidgetKind::scroll_view; }
 bool check_kind(WidgetKind k) { return k==WidgetKind::check_box || k==WidgetKind::radio_button || k==WidgetKind::toggle_switch; }
@@ -139,6 +141,9 @@ struct WidgetState::Impl final {
         double anchor_x=0,anchor_y=0,scroll=0,content_height=0;
         std::size_t anchor_widget=absent;
         double anchor_offset_x=0,anchor_offset_y=0;
+        std::weak_ptr<WidgetState> anchor_scope;
+        std::size_t anchor_index=absent;
+        std::function<std::optional<Rect>()> external_anchor_bounds;
         Rect content;
         MenuDirection horizontal=MenuDirection::right,vertical=MenuDirection::down;
     };
@@ -209,7 +214,7 @@ struct WidgetState::Impl final {
         WidgetPaintHandler paint_handler;std::size_t paint_source=absent;
         mutable std::optional<WidgetPaintState> paint_cache_state;
         mutable std::shared_ptr<const WidgetDrawing> paint_cache;
-        WidgetFrameHandler frame_handler;bool frame_active=false;std::uint64_t frame_revision=0;
+        WidgetFrameHandler frame_handler;bool frame_active=false,frame_suspended_by_menu=false;std::uint64_t frame_revision=0;
         WidgetInputHandler input_handler;
         struct HorizontalDragRegistration final {HorizontalDragOptions options;HorizontalDragHandler handler;};
         std::unique_ptr<HorizontalDragRegistration> horizontal_drag;
@@ -266,7 +271,9 @@ struct WidgetState::Impl final {
     struct Domain final {
         std::size_t nodes=0,allowance=0;
         std::weak_ptr<WidgetState> staged;
-        std::uint64_t pointer_epoch=0,press_epoch=0;
+        std::uint64_t pointer_epoch=0,press_epoch=0,menu_revision=0;
+        bool keyboard_focus_visible=false;
+        std::size_t keyboard_dispatch_depth=0;
         bool providing_popup_layout=false,painting=false;
         std::vector<PopupRoute> popup_routes;
     };
@@ -710,7 +717,13 @@ struct WidgetState::Impl final {
         const bool owned_focus=focused==absent || descendant(focused,root);
         if(owned_focus){const bool embedded=bool(embedded_view(focused));auto blur=change_focus(absent);if(blur&&!embedded)callbacks.push_back(std::move(blur));}
         for(auto it=popups.rbegin();it!=popups.rend();++it) if(descendant(*it,root)) {
-            auto& popup=*nodes[*it].popup;popup.opened=false;++popup.epoch;begin_motion(popup,*it==root&&restore);
+            auto& popup=*nodes[*it].popup;auto anchor=popup.anchor_scope.lock();popup.opened=false;
+            popup.anchor_scope.reset();popup.anchor_index=absent;popup.external_anchor_bounds={};
+            if(anchor&&anchor->impl_->active)anchor->impl_->invalidate();
+            ++popup.epoch;
+            const bool menu=nodes[*it].kind==WidgetKind::menu||(popup.popover&&popup.popover->menu_exclusive);
+            if(menu){popup.motion={};popup.snap_active=false;popup.dragging=false;clear_paint_subtree(*it);stop_menu_frames(*it);}
+            else begin_motion(popup,*it==root&&restore);
             if(popup.content_anchor!=absent){nodes[popup.content_anchor].shown=false;invalidate(true,popup.content_anchor);}
             if(popup.content_view){
                 auto view=std::move(popup.content_view);auto owner=view->impl_->embedding_owner;
@@ -775,6 +788,29 @@ struct WidgetState::Impl final {
         if(auto child=node.content?node.content->view:node.popup?node.popup->content_view:nullptr;child&&child->impl_->active)
             child->impl_->clear_paint_subtree(0);
         for(auto child:node.children)clear_paint_subtree(child);
+    }
+    // Retire frame work within a closed menu while preserving its reusable declaration.
+    void stop_menu_frames(std::size_t index){
+        if(index>=nodes.size())return;
+        auto& node=nodes[index];
+        if(node.frame_active){node.frame_active=false;node.frame_suspended_by_menu=true;++node.frame_revision;std::erase(frame_nodes,index);}
+        if(auto child=node.content?node.content->view:node.popup?node.popup->content_view:nullptr;child&&child->impl_->active&&!child->impl_->nodes.empty())
+            child->impl_->stop_menu_frames(0);
+        for(auto child:node.children)stop_menu_frames(child);
+        motion_activity();
+    }
+    // Resume only the frame work that this menu suspended, not closed child menus.
+    void resume_menu_frames(std::size_t index){
+        if(index>=nodes.size())return;
+        auto& node=nodes[index];if(node.popup&&!node.popup->opened)return;
+        if(node.frame_suspended_by_menu){
+            node.frame_suspended_by_menu=false;
+            if(node.frame_handler){node.frame_active=true;++node.frame_revision;frame_nodes.push_back(index);}
+        }
+        if(auto child=node.content?node.content->view:node.popup?node.popup->content_view:nullptr;child&&child->impl_->active&&!child->impl_->nodes.empty())
+            child->impl_->resume_menu_frames(0);
+        for(auto child:node.children)resume_menu_frames(child);
+        motion_activity();
     }
     bool custom_action_content(const Node& n)const{return std::ranges::any_of(n.children,[&](auto child){return !nodes[child].popup;});}
     WidgetColor text_ink(TextRole role) const {
@@ -1080,6 +1116,7 @@ struct WidgetState::Impl final {
                 for(auto child:n.children)if(!nodes[child].popup&&flow_visible(child)){arrange(child,p.content);break;}continue;
             }
             if(p.anchor_widget!=absent&&logical_visible(p.anchor_widget)){const auto& anchor=nodes[p.anchor_widget].bounds;p.anchor_x=anchor.x+p.anchor_offset_x;p.anchor_y=anchor.y+p.anchor_offset_y;}
+            else if(p.external_anchor_bounds)if(const auto anchor=p.external_anchor_bounds()){p.anchor_x=anchor->x+p.anchor_offset_x;p.anchor_y=anchor->y+p.anchor_offset_y;}
             const bool centered=p.popover&&p.popover->placement==PopoverPlacement::centered;
             const auto margin=centered?o.edge_margin:std::min(o.edge_margin,std::max(0.0,double(std::min(area.width,area.height))/2-1));
             const auto width=centered?(p.popover->fit_to_viewport?std::max(0.0,std::min({double(area.width)-margin*2,p.popover->maximum_width,std::max(p.popover->minimum_width,natural.width)})):std::min(p.popover->maximum_width,std::max(p.popover->minimum_width,std::min(natural.width,std::max(1.0,area.width-margin*2))))):std::min(natural.width,std::max(1.0,area.width-margin*2));
@@ -1119,6 +1156,7 @@ struct WidgetState::Impl final {
         return contains(r,point.width,point.height);
     }
     bool popup_anchor_contains(const Popup &popup, double x, double y) const {
+        if(popup.external_anchor_bounds)if(const auto bounds=popup.external_anchor_bounds())return contains(*bounds,x,y);
         const auto anchor = popup.anchor_widget;
         if (anchor == absent || !logical_visible(anchor)) return false;
         const auto point = logical_point(anchor,x,y);
@@ -1401,12 +1439,12 @@ core::Result<void> WidgetState::frame_handler(std::size_t i,WidgetFrameHandler c
     if(auto r=ready();!r)return r;if(i>=impl_->nodes.size())return core::fail(core::ErrorCode::not_found,"Frame owner not found");
     if(callback&&active){if(auto r=ensure_frame_tick();!r)return r;}
     if(callback&&active){if(std::ranges::find(impl_->frame_nodes,i)==impl_->frame_nodes.end())impl_->frame_nodes.push_back(i);}else std::erase(impl_->frame_nodes,i);
-    auto& n=impl_->nodes[i];n.frame_handler=std::move(callback);n.frame_active=bool(n.frame_handler)&&active;++n.frame_revision;impl_->motion_activity();return {};
+    auto& n=impl_->nodes[i];n.frame_handler=std::move(callback);n.frame_active=bool(n.frame_handler)&&active;n.frame_suspended_by_menu=false;++n.frame_revision;impl_->motion_activity();return {};
 }
 core::Result<void> WidgetState::request_frames(std::size_t i){
     if(auto r=ready();!r)return r;if(i>=impl_->nodes.size()||!impl_->nodes[i].frame_handler)return core::fail(core::ErrorCode::invalid_argument,"Widget has no frame callback");
     if(auto r=ensure_frame_tick();!r)return r;
-    if(!impl_->nodes[i].frame_active)impl_->frame_nodes.push_back(i);impl_->nodes[i].frame_active=true;++impl_->nodes[i].frame_revision;impl_->motion_activity();return {};
+    if(!impl_->nodes[i].frame_active)impl_->frame_nodes.push_back(i);impl_->nodes[i].frame_active=true;impl_->nodes[i].frame_suspended_by_menu=false;++impl_->nodes[i].frame_revision;impl_->motion_activity();return {};
 }
 core::Result<void> WidgetState::ready() const {
     if (impl_->owner!=std::this_thread::get_id()) return core::fail(core::ErrorCode::wrong_executor,"Widgets require the owning UI thread");
@@ -1850,7 +1888,7 @@ core::Result<Widget> WidgetState::content_item(std::size_t i,std::string_view id
 void WidgetState::release_collapsed_focus() noexcept{
     try{
         auto current=shared_from_this();
-        for(std::size_t depth=0;current&&depth<8;++depth){
+        for(std::size_t depth=0;current&&depth<=maximum_content_depth;++depth){
             auto& state=*current->impl_;
             if(state.active&&state.focused!=absent&&state.collapsed_ancestor(state.focused)){
                 auto changed=state.change_focus(absent);state.invalidate();
@@ -1897,7 +1935,7 @@ core::Result<void> WidgetState::content(std::size_t i,WidgetFactory factory,std:
     const bool nested=impl_->domain_transition();
     if(nested&&(!impl_->building||host.view||!within_staged))return core::fail(core::ErrorCode::busy,"Cannot replace another activation during content construction");
     if(host.epoch==std::numeric_limits<std::uint64_t>::max())return core::fail(core::ErrorCode::full,"Content generation exhausted");
-    auto root=shared_from_this();std::size_t depth=0;while(auto parent=root->impl_->embedding_owner.lock()){root=parent;if(++depth>=8)return core::fail(core::ErrorCode::out_of_range,"Content activation depth limit is eight");}
+    auto root=shared_from_this();std::size_t depth=0;while(auto parent=root->impl_->embedding_owner.lock()){root=parent;if(++depth>=maximum_content_depth)return core::fail(core::ErrorCode::out_of_range,"Content activation depth limit is sixteen");}
     auto previous=host.view;const auto next_epoch=host.epoch+1;
     struct Guard final {
         Impl& root;Impl& owner;std::size_t index;bool transition;std::size_t allowance;std::weak_ptr<WidgetState> staged;bool released=false;
@@ -2093,6 +2131,16 @@ void WidgetState::close() noexcept {
     if (!impl_->active) return;
     if (impl_->owner!=std::this_thread::get_id()) std::terminate();
     [[maybe_unused]] const auto retiring_owner = weak_from_this().lock();
+    // Retiring an embedded anchor also retires any externally owned popup.
+    try {
+        const auto routes=impl_->domain->popup_routes;
+        for(const auto& route:routes){
+            auto owner=route.owner.lock();if(!owner||owner.get()==this||!owner->impl_->active||route.index>=owner->impl_->nodes.size())continue;
+            const auto& popup=owner->impl_->nodes[route.index].popup;if(!popup||!popup->opened||popup->epoch!=route.epoch)continue;
+            auto anchor=popup->anchor_scope.lock();
+            while(anchor){if(anchor.get()==this){(void)owner->close_popup(route.index,true);break;}anchor=anchor->impl_->embedding_owner.lock();}
+        }
+    } catch(...) {}
     impl_->cancel_touch_context();impl_->horizontal_gesture.reset();++impl_->horizontal_revision;
     auto input_cancel=impl_->cancel_input_capture();auto invoke=impl_->invoke;impl_->active=false;
     std::erase_if(impl_->domain->popup_routes, [&](const auto &route) { return route.identity == impl_.get(); });
@@ -2104,10 +2152,10 @@ void WidgetState::close() noexcept {
     auto nodes=std::move(impl_->interaction_nodes);
     for(auto i:nodes)if(i<impl_->nodes.size()){
         auto handler=std::move(impl_->nodes[i].interaction_handler);
-        if(handler)try{auto final=impl_->nodes[i].delivered_interaction.value_or(WidgetInteraction{});final.alive=final.visible=final.enabled=final.hovered=final.pressed=final.focused=final.opened=false;handler(final);}catch(...){}
+        if(handler)try{auto final=impl_->nodes[i].delivered_interaction.value_or(WidgetInteraction{});final.alive=final.visible=final.enabled=final.hovered=final.pressed=final.focused=final.opened=final.focus_visible=false;handler(final);}catch(...){}
     }
     auto watches=std::move(impl_->interaction_watches);
-    for(const auto& watch:watches)if(auto port=watch->port.lock()){try{auto final=watch->delivered.value_or(WidgetInteraction{});final.alive=final.visible=final.enabled=final.hovered=final.pressed=final.focused=final.opened=false;(void)port->send(final);}catch(...){}}
+    for(const auto& watch:watches)if(auto port=watch->port.lock()){try{auto final=watch->delivered.value_or(WidgetInteraction{});final.alive=final.visible=final.enabled=final.hovered=final.pressed=final.focused=final.opened=final.focus_visible=false;(void)port->send(final);}catch(...){}}
     if(input_cancel)try{invoke(std::move(input_cancel));}catch(...){}
     if(impl_->motion_tick){(void)impl_->motion_frames->remove(*impl_->motion_tick);impl_->motion_tick.reset();}
     if(impl_->motion_active){impl_->motion_active=false;if(impl_->frame_hooks.activity)impl_->frame_hooks.activity(false);}
@@ -2142,8 +2190,35 @@ core::Result<WidgetInteraction> WidgetState::interaction(std::size_t i){
     const auto feedback=impl_->transient_feedback_enabled(i);
     return WidgetInteraction{bounds,clip,{area.width,area.height},impl_->measure(i),true,
         impl_->logical_visible(i),impl_->effective_enabled(i),feedback&&(belongs(impl_->hovered)||impl_->popup_hovered(i)),
-        belongs(impl_->pressed)&&impl_->transient_feedback_enabled(impl_->pressed),feedback&&belongs(impl_->focused),
-        impl_->nodes[i].popup&&impl_->nodes[i].popup->opened,impl_->blocked(i)};
+        (belongs(impl_->pressed)&&impl_->transient_feedback_enabled(impl_->pressed))||(feedback&&anchored_popup_pressed(i)),feedback&&belongs(impl_->focused),
+        impl_->nodes[i].popup&&impl_->nodes[i].popup->opened,impl_->blocked(i),
+        feedback&&belongs(impl_->focused)&&impl_->domain->keyboard_focus_visible};
+}
+bool WidgetState::anchored_popup_pressed(std::size_t i)const{
+    for(const auto& route:impl_->domain->popup_routes){
+        const auto owner=route.owner.lock();if(!owner||!owner->impl_->active||route.index>=owner->impl_->nodes.size())continue;
+        const auto& popup=owner->impl_->nodes[route.index].popup;
+        if(!popup||!popup->opened||popup->epoch!=route.epoch)continue;
+        const auto anchor=popup->anchor_scope.lock();
+        if(anchor.get()==this&&popup->anchor_index<impl_->nodes.size()&&impl_->descendant(popup->anchor_index,i))return true;
+    }
+    return false;
+}
+void WidgetState::set_keyboard_focus_visible(bool visible){
+    if(impl_->domain->keyboard_focus_visible==visible)return;
+    impl_->domain->keyboard_focus_visible=visible;
+    auto root=shared_from_this();while(auto parent=root->impl_->embedding_owner.lock())root=std::move(parent);
+    std::vector<std::shared_ptr<WidgetState>> pending{root};
+    while(!pending.empty()){
+        auto current=std::move(pending.back());pending.pop_back();
+        if(!current->impl_->active)continue;
+        current->impl_->interactions_dirty=true;
+        for(auto& node:current->impl_->nodes){
+            if(node.content&&node.content->view)pending.push_back(node.content->view);
+            if(node.popup&&node.popup->content_view)pending.push_back(node.popup->content_view);
+        }
+    }
+    root->impl_->invalidate();
 }
 core::Result<Size> WidgetState::measure(std::size_t i,double width){
     if(auto r=ready();!r)return std::unexpected(r.error());
@@ -2232,7 +2307,7 @@ core::Result<CanvasFrame> WidgetState::capture_frame(std::size_t i,SceneBuild* s
     CaptureFilter filter;filter.target=this;auto current=shared_from_this();auto node=i;
     std::vector<std::shared_ptr<WidgetState>> keepalive;
     for(std::size_t depth=0;;++depth){
-        if(depth>=8)return core::fail(core::ErrorCode::out_of_range,"Scene source exceeds content activation depth");
+        if(depth>maximum_content_depth)return core::fail(core::ErrorCode::out_of_range,"Scene source exceeds content activation depth");
         if(auto r=current->ready();!r)return std::unexpected(r.error());
         if(node>=current->impl_->nodes.size())return core::fail(core::ErrorCode::closed,"Scene source retired");
         filter.path.emplace_back(current.get(),node);keepalive.push_back(current);
@@ -2275,7 +2350,7 @@ core::Result<bool> WidgetState::within(std::size_t i,const Widget& ancestor)cons
     auto target=ancestor.lock();if(!target)return std::unexpected(target.error());
     if(ancestor.index_>=(*target)->impl_->nodes.size())return core::fail(core::ErrorCode::not_found,"Ancestor was not found");
     std::shared_ptr<const WidgetState> current=shared_from_this();auto node=i;
-    for(std::size_t depth=0;current&&depth<8;++depth){
+    for(std::size_t depth=0;current&&depth<=maximum_content_depth;++depth){
         if(current.get()==target->get())return current->impl_->descendant(node,ancestor.index_);
         const auto embedding=current->impl_->embedding_popup;
         auto parent=current->impl_->embedding_owner.lock();if(!parent)break;
@@ -2291,7 +2366,7 @@ core::Result<bool> WidgetState::scene_within(std::size_t i,const Widget& source)
     if(source.index_>=(*target)->impl_->nodes.size())return core::fail(core::ErrorCode::not_found,"Scene source was not found");
     if(impl_->domain!=(*target)->impl_->domain)return false;
     std::shared_ptr<const WidgetState> current=shared_from_this();auto node=i;
-    for(std::size_t depth=0;current&&depth<8;++depth){
+    for(std::size_t depth=0;current&&depth<=maximum_content_depth;++depth){
         for(auto candidate=node;candidate!=absent;candidate=current->impl_->nodes[candidate].parent){
             if(current.get()==target->get()&&candidate==source.index_)return true;
             if(current->impl_->nodes[candidate].popup)return false;
@@ -2336,7 +2411,7 @@ core::Result<WidgetSnapshot> WidgetState::snapshot_chunk(std::size_t i,bool sync
     }
     auto result=WidgetSnapshot{.kind=n.kind,.id=n.id,.text=n.text,.native_class=std::string("iiGUI.")+names[static_cast<unsigned>(n.kind)],.size={n.bounds.width,n.bounds.height},
         .enabled=impl_->effective_enabled(i),.attached=impl_->presentation_surface()!=nullptr,.styled=impl_->appearance.styled,.font_family=n.menu_item && *n.menu_item->compact?impl_->resolved_compact_font_family:impl_->resolved_font_family,.font_size=run.font_size,.bounds=n.bounds,
-        .hovered=feedback&&impl_->hovered==i,.pressed=feedback&&impl_->pressed==i,.focused=impl_->focused==i&&!(impl_->embedded_view(i)&&impl_->embedded_view(i)->impl_->focused!=absent),.checked=n.checked,.read_only=n.field.read_only,
+        .hovered=feedback&&impl_->hovered==i,.pressed=feedback&&(impl_->pressed==i||anchored_popup_pressed(i)),.focused=impl_->focused==i&&!(impl_->embedded_view(i)&&impl_->embedded_view(i)->impl_->focused!=absent),.checked=n.checked,.read_only=n.field.read_only,
         .value=n.kind==WidgetKind::slider?n.slider.value:n.progress.value,.minimum=n.kind==WidgetKind::slider?n.slider.minimum:n.progress.minimum,
         .maximum=n.kind==WidgetKind::slider?n.slider.maximum:n.progress.maximum,.placeholder=n.field.placeholder,.renderer="iiGUI",
         .icon_name=n.menu_item?n.menu_item->icon_name:n.kind==WidgetKind::tab?n.tab.icon_name:n.button.icon_name,.accessibility_name=n.popup&&n.popup->popover?n.popup->popover->accessibility_name:n.color?n.color->options.accessibility_name:n.kind==WidgetKind::stepper?n.stepper.accessibility_name:n.kind==WidgetKind::input_field?n.field.accessibility_name:n.kind==WidgetKind::slider?n.slider.accessibility_name:n.kind==WidgetKind::image?n.image.accessibility_name:n.button.accessibility_name,
@@ -3198,6 +3273,7 @@ core::Result<void> WidgetState::focus(std::size_t i) {
 core::Result<void> WidgetState::focus_within(std::size_t i,std::optional<Rect> target) {
     if (auto r=ready();!r) return r;
     if (i>=impl_->nodes.size() || (!interactive(impl_->nodes[i].kind) && !stack_kind(impl_->nodes[i].kind) && !impl_->nodes[i].content && impl_->nodes[i].kind!=WidgetKind::popover) || !impl_->nodes[i].enabled || !impl_->logical_visible(i) || impl_->blocked(i)) return core::fail(core::ErrorCode::invalid_argument,"Widget cannot receive focus");
+    if(!impl_->domain->keyboard_dispatch_depth)set_keyboard_focus_visible(false);
     impl_->reveal(i,target);
     if(auto parent=impl_->embedding_owner.lock()){
         // An embedded layout can exceed the outer viewport. Reveal the focused
@@ -3328,7 +3404,7 @@ core::Result<Widget> WidgetState::popup_content(std::size_t i,std::string_view i
 }
 core::Result<void> WidgetState::create_popup_content(std::size_t i) {
     auto factory=impl_->nodes[i].popup->content_factory;if(!factory||impl_->nodes[i].popup->content_view)return {};
-    auto root=shared_from_this();std::size_t depth=0;while(auto parent=root->impl_->embedding_owner.lock()){root=parent;if(++depth>=8)return core::fail(core::ErrorCode::out_of_range,"Content activation depth limit is eight");}
+    auto root=shared_from_this();std::size_t depth=0;while(auto parent=root->impl_->embedding_owner.lock()){root=parent;if(++depth>=maximum_content_depth)return core::fail(core::ErrorCode::out_of_range,"Content activation depth limit is sixteen");}
     const auto active_nodes=root->impl_->active_nodes();if(active_nodes>=4096)return core::fail(core::ErrorCode::out_of_range,"Active widget domain limit is 4096");
     auto child=std::make_shared<WidgetState>(impl_->invoke,impl_->appearance,impl_->frame_hooks);child->impl_->embedding_owner=weak_from_this();child->impl_->embedding_popup=i;child->impl_->domain=impl_->domain;child->impl_->frame_hooks.window_geometry={};child->impl_->node_capacity=4096-active_nodes;
     child->impl_->scope_prefix=impl_->scope_prefix+"@iiscope:"+std::to_string(i)+":"+std::to_string(impl_->nodes[i].popup->epoch+1)+"/";
@@ -3421,6 +3497,8 @@ core::Result<void> WidgetState::dismiss_embedded_popups(const WidgetInput &event
         if (!popup.opened || popup.epoch != route->epoch || !popup.popover || popup.popover->modal ||
             !owner->impl_->logical_visible(route->index) ||
             !(context ? popup.options.dismiss_on_context_request : popup.options.dismiss_on_outside_press)) continue;
+        if (auto anchor=popup.anchor_scope.lock();anchor&&anchor->impl_->active&&popup.anchor_index<anchor->impl_->nodes.size()&&
+            contains(anchor->visual_bounds_in_window(popup.anchor_index),event.x,event.y)) continue;
         if (popup.anchor_widget != absent &&
             contains(owner->visual_bounds_in_window(popup.anchor_widget),event.x,event.y)) continue;
         if (auto result = owner->close_popup(route->index,true); !result || !impl_->active) return result;
@@ -3573,7 +3651,54 @@ core::Result<void> WidgetState::route_content(WidgetInput& event,bool& handled,b
     }
     return child->input(local);
 }
+bool WidgetState::is_menu_popup(std::size_t i)const noexcept{
+    if(i>=impl_->nodes.size()||!impl_->nodes[i].popup)return false;
+    const auto& node=impl_->nodes[i];
+    return node.kind==WidgetKind::menu||(node.popup->popover&&node.popup->popover->menu_exclusive);
+}
+bool WidgetState::scope_contains(const std::shared_ptr<WidgetState>& source,std::size_t index,
+                                 const WidgetState* owner,std::size_t ancestor){
+    auto current=source;
+    while(current&&current->impl_->active&&index<current->impl_->nodes.size()){
+        if(current.get()==owner&&current->impl_->descendant(index,ancestor))return true;
+        index=current->impl_->embedding_popup;current=current->impl_->embedding_owner.lock();
+    }
+    return false;
+}
+core::Result<void> WidgetState::prepare_menu_chain(std::size_t i,const std::shared_ptr<WidgetState>& anchor,
+                                                   std::size_t anchor_index){
+    auto domain=impl_->domain;
+    if(domain->menu_revision==(std::numeric_limits<std::uint64_t>::max)())
+        return core::fail(core::ErrorCode::out_of_range,"Menu generation exhausted");
+    const auto revision=++domain->menu_revision;
+    const auto routes=domain->popup_routes;
+    auto self=shared_from_this();
+    for(auto it=routes.rbegin();it!=routes.rend();++it){
+        auto owner=it->owner.lock();
+        if(!owner||!owner->impl_->active||!owner->is_menu_popup(it->index))continue;
+        const auto& popup=*owner->impl_->nodes[it->index].popup;
+        if(!popup.opened||popup.epoch!=it->epoch)continue;
+        const bool same=owner.get()==this&&it->index==i;
+        if(same){
+            auto old_anchor=popup.anchor_scope.lock();
+            // An unanchored context request always starts a fresh activation.
+            if(anchor&&old_anchor==anchor&&popup.anchor_index==anchor_index)continue;
+        }else if(scope_contains(self,i,owner.get(),it->index)||
+                 (anchor&&scope_contains(anchor,anchor_index,owner.get(),it->index)))continue;
+        if(auto closed=owner->close_popup(it->index);!closed)return closed;
+        if(!impl_->active||domain->menu_revision!=revision)
+            return core::fail(core::ErrorCode::cancelled,"A newer menu operation replaced this request");
+        if(i>=impl_->nodes.size()||!impl_->nodes[i].popup||!impl_->nodes[i].shown||
+           (anchor&&(!anchor->impl_->active||anchor_index>=anchor->impl_->nodes.size()||!anchor->impl_->logical_visible(anchor_index))))
+            return core::fail(core::ErrorCode::cancelled,"The menu owner retired while replacing a menu");
+    }
+    return {};
+}
 core::Result<void> WidgetState::open_at(std::size_t i,double x,double y) {
+    return open_at_impl(i,x,y,{},absent,nullptr);
+}
+core::Result<void> WidgetState::open_at_impl(std::size_t i,double x,double y,
+                                              const std::shared_ptr<WidgetState>& anchor,std::size_t anchor_index,std::uint64_t* opened_epoch) {
     if(auto r=ready();!r) return r;
     if(i>=impl_->nodes.size() || !impl_->nodes[i].popup || !std::isfinite(x) || !std::isfinite(y)) return core::fail(core::ErrorCode::invalid_argument,"Popup requires a menu and finite coordinates");
     if(impl_->building) return core::fail(core::ErrorCode::busy,"Open a popup after its widget factory has attached");
@@ -3581,14 +3706,17 @@ core::Result<void> WidgetState::open_at(std::size_t i,double x,double y) {
     if(!impl_->nodes[i].shown)return core::fail(core::ErrorCode::invalid_argument,"Popup is hidden");
     for(auto p=impl_->nodes[i].parent;p!=absent;p=impl_->nodes[p].parent) if(!impl_->nodes[p].shown || (impl_->nodes[p].popup && !impl_->nodes[p].popup->opened))
         return core::fail(core::ErrorCode::invalid_argument,"Popup owner is hidden");
-    auto& p=*impl_->nodes[i].popup;const bool already=p.opened;
-    if(p.popover&&p.popover->sheet_layout){const auto& sheet=*p.popover->sheet_layout;const auto body=impl_->ids.find(sheet.viewport_id),grabber=impl_->ids.find(sheet.grabber_id);if(body==impl_->ids.end()||!impl_->nodes[body->second].scroll||!impl_->descendant(body->second,i)||(!sheet.grabber_id.empty()&&(grabber==impl_->ids.end()||!impl_->descendant(grabber->second,i))))return core::fail(core::ErrorCode::invalid_argument,"Sheet viewport/grabber must belong to its retained content");if(!already)impl_->nodes[body->second].scroll->offset=0;}
+    auto& p=*impl_->nodes[i].popup;
+    if(p.popover&&p.popover->sheet_layout){const auto& sheet=*p.popover->sheet_layout;const auto body=impl_->ids.find(sheet.viewport_id),grabber=impl_->ids.find(sheet.grabber_id);if(body==impl_->ids.end()||!impl_->nodes[body->second].scroll||!impl_->descendant(body->second,i)||(!sheet.grabber_id.empty()&&(grabber==impl_->ids.end()||!impl_->descendant(grabber->second,i))))return core::fail(core::ErrorCode::invalid_argument,"Sheet viewport/grabber must belong to its retained content");}
     if(p.popover&&p.popover->adaptive_layout){
         if(p.content_factory)return core::fail(core::ErrorCode::unsupported,"Adaptive popup requires retained content");
         impl_->layout(impl_->surface?impl_->surface->size():impl_->viewport);
         auto candidate=impl_->adaptive_frame(i,impl_->popup_viewport(impl_->viewport));if(!candidate)return std::unexpected(candidate.error());
-        if(!already){const auto viewport=impl_->ids.find(p.popover->adaptive_layout->viewport_id);impl_->nodes[viewport->second].scroll->offset=0;}
     }
+    if(is_menu_popup(i))if(auto prepared=prepare_menu_chain(i,anchor,anchor_index);!prepared)return prepared;
+    const bool already=p.opened;
+    if(!already&&p.popover&&p.popover->sheet_layout){const auto body=impl_->ids.find(p.popover->sheet_layout->viewport_id);impl_->nodes[body->second].scroll->offset=0;}
+    if(!already&&p.popover&&p.popover->adaptive_layout){const auto viewport=impl_->ids.find(p.popover->adaptive_layout->viewport_id);impl_->nodes[viewport->second].scroll->offset=0;}
     auto domain=shared_from_this();while(auto parent=domain->impl_->embedding_owner.lock())domain=parent;
     if(!already && domain->impl_->active_popups()>=8) return core::fail(core::ErrorCode::out_of_range,"At most eight widget popups may be open in a domain");
     if(!already&&std::ranges::find(impl_->visual_popups,i)==impl_->visual_popups.end()&&domain->impl_->active_visual_popups()>=16)return core::fail(core::ErrorCode::full,"At most sixteen open or exiting popups per domain");
@@ -3599,11 +3727,16 @@ core::Result<void> WidgetState::open_at(std::size_t i,double x,double y) {
     auto input_cancel=preserve?runtime::Task{}:impl_->cancel_input_capture();
     auto canceled=preserve?runtime::Task{}:impl_->feedback_event(impl_->pressed,&ControlEvents::canceled);
     if(!already) {p.return_focus=impl_->focused;p.scroll=0;}
+    if(auto previous=p.anchor_scope.lock();previous&&previous->impl_->active)previous->impl_->invalidate();
+    p.anchor_scope.reset();p.anchor_index=absent;p.external_anchor_bounds={};
     p.opened=true;if(!already)impl_->begin_motion(p);p.anchor_x=x;p.anchor_y=y;p.anchor_widget=absent;const auto epoch=++p.epoch;
+    if(opened_epoch)*opened_epoch=epoch;
     std::erase_if(routes,[&](const auto &route) { return route.identity==impl_.get() && route.index==i; });
     routes.push_back({weak_from_this(),impl_.get(),i,epoch});
-    std::erase(impl_->popups,i);impl_->popups.push_back(i);std::erase(impl_->visual_popups,i);impl_->visual_popups.push_back(i);if(!preserve)impl_->pressed=impl_->hovered=absent;impl_->motion_activity();
+    std::erase(impl_->popups,i);impl_->popups.push_back(i);std::erase(impl_->visual_popups,i);impl_->visual_popups.push_back(i);if(!preserve)impl_->pressed=impl_->hovered=absent;
+    if(!already&&is_menu_popup(i))impl_->resume_menu_frames(i);impl_->motion_activity();
     impl_->invalidate(true);impl_->layout(impl_->surface?impl_->surface->size():impl_->viewport);
+    if(!impl_->domain->keyboard_dispatch_depth)set_keyboard_focus_visible(false);
     auto selected=p.popover?(p.popover->focus_on_open?impl_->next_content(i,absent,1):impl_->focused):p.options.selected_index>=0?p.entries[std::size_t(p.options.selected_index)]:absent;
     if(!p.popover&&(selected==absent||!impl_->nodes[selected].enabled||!impl_->logical_visible(selected)))selected=impl_->next_entry(i,absent,1,true);
     auto blur=impl_->change_focus(selected);if(selected!=absent) impl_->reveal(selected);
@@ -3616,17 +3749,68 @@ core::Result<void> WidgetState::open_at(std::size_t i,double x,double y) {
 }
 core::Result<void> WidgetState::open_for(std::size_t i,Widget anchor,double x,double y) {
     if(auto r=ready();!r) return r;
-    if(anchor.state_.lock().get()!=this || anchor.index_>=impl_->nodes.size() || !impl_->logical_visible(anchor.index_)) return core::fail(core::ErrorCode::invalid_argument,"Popup anchor must be visible in this generation");
-    if(i>=impl_->nodes.size()||!impl_->nodes[i].popup||impl_->descendant(anchor.index_,i))return core::fail(core::ErrorCode::invalid_argument,"Popup cannot anchor to its own content");
-    auto owner=impl_->owning_popup(anchor.index_);for(std::size_t hops=0;owner!=absent&&hops<impl_->nodes.size();++hops){if(owner==i)return core::fail(core::ErrorCode::cycle,"Cyclic popup anchor");auto next=impl_->nodes[owner].popup->anchor_widget;owner=next==absent?absent:impl_->owning_popup(next);}
-    impl_->layout(impl_->surface?impl_->surface->size():impl_->viewport);auto r=impl_->nodes[anchor.index_].bounds;const auto epoch=impl_->nodes[i].popup->epoch+1;
-    auto result=open_at(i,r.x+x,r.y+y);if(!result||!impl_->active)return result;
-    auto& popup=*impl_->nodes[i].popup;if(popup.opened&&popup.epoch==epoch){popup.anchor_widget=anchor.index_;popup.anchor_offset_x=x;popup.anchor_offset_y=y;impl_->invalidate(true);}return {};
+    auto scope=anchor.state_.lock();
+    if(!scope||!scope->impl_->active||scope->impl_->domain!=impl_->domain||anchor.index_>=scope->impl_->nodes.size()||!scope->impl_->logical_visible(anchor.index_))
+        return core::fail(core::ErrorCode::invalid_argument,"Popup anchor must be visible in the same window domain");
+    if(i>=impl_->nodes.size()||!impl_->nodes[i].popup)return core::fail(core::ErrorCode::invalid_argument,"Widget is not a popup");
+    if(scope.get()==this&&impl_->descendant(anchor.index_,i))return core::fail(core::ErrorCode::invalid_argument,"Popup cannot anchor to its own content");
+    // Trace both popup anchors and embedded scopes to reject ownership cycles.
+    auto current=scope;auto target=anchor.index_;std::size_t hops=0;
+    while(current&&hops++<4096){
+        if(current.get()==this&&current->impl_->descendant(target,i))return core::fail(core::ErrorCode::cycle,"Cyclic popup anchor");
+        const auto containing=current->impl_->owning_popup(target);
+        if(containing!=absent){
+            if(current.get()==this&&containing==i)return core::fail(core::ErrorCode::cycle,"Cyclic popup anchor");
+            const auto& parent_popup=*current->impl_->nodes[containing].popup;
+            if(auto parent_anchor=parent_popup.anchor_scope.lock()){target=parent_popup.anchor_index;current=std::move(parent_anchor);continue;}
+        }
+        auto parent=current->impl_->embedding_owner.lock();if(!parent)break;
+        target=current->impl_->embedding_popup;current=std::move(parent);
+    }
+    if(hops>=4096)return core::fail(core::ErrorCode::cycle,"Cyclic popup anchor");
+    scope->layout_ancestry();impl_->layout(impl_->surface?impl_->surface->size():impl_->viewport);
+    auto bounds=scope->visual_bounds_in_window(anchor.index_);const auto origin=global_offset();
+    bounds.x-=float(origin.width);bounds.y-=float(origin.height);
+    std::uint64_t epoch=0;
+    auto result=open_at_impl(i,bounds.x+x,bounds.y+y,scope,anchor.index_,&epoch);if(!result||!impl_->active)return result;
+    auto& popup=*impl_->nodes[i].popup;
+    if(popup.opened&&popup.epoch==epoch&&scope->impl_->active){
+        popup.anchor_scope=scope;popup.anchor_index=anchor.index_;popup.anchor_offset_x=x;popup.anchor_offset_y=y;
+        if(scope.get()==this)popup.anchor_widget=anchor.index_;
+        else {
+            std::weak_ptr<WidgetState> owner=weak_from_this(),weak_anchor=scope;const auto index=anchor.index_;
+            popup.external_anchor_bounds=[owner,weak_anchor,index]() -> std::optional<Rect>{
+                auto parent=owner.lock(),source=weak_anchor.lock();
+                if(!parent||!source||!parent->impl_->active||!source->impl_->active||index>=source->impl_->nodes.size()||!source->impl_->logical_visible(index))return {};
+                auto value=source->visual_bounds_in_window(index);const auto offset=parent->global_offset();
+                value.x-=float(offset.width);value.y-=float(offset.height);return value;
+            };
+        }
+        scope->impl_->invalidate();impl_->invalidate(true);
+    }
+    return {};
 }
 core::Result<void> WidgetState::close_popup(std::size_t i,bool canceled) {
     if(auto r=ready();!r) return r;
     if(i>=impl_->nodes.size() || !impl_->nodes[i].popup) return core::fail(core::ErrorCode::invalid_argument,"Widget is not a popup");
     if(!impl_->nodes[i].popup->opened) return {};
+    if(is_menu_popup(i)){
+        const auto epoch=impl_->nodes[i].popup->epoch,revision=impl_->domain->menu_revision;
+        const auto routes=impl_->domain->popup_routes;
+        for(auto it=routes.rbegin();it!=routes.rend();++it){
+            auto owner=it->owner.lock();
+            if(!owner||!owner->impl_->active||!owner->is_menu_popup(it->index)||
+               (owner.get()==this&&it->index==i))continue;
+            const auto& popup=*owner->impl_->nodes[it->index].popup;
+            if(!popup.opened||popup.epoch!=it->epoch)continue;
+            auto anchor=popup.anchor_scope.lock();
+            if(!scope_contains(owner,it->index,this,i)&&
+               !(anchor&&scope_contains(anchor,popup.anchor_index,this,i)))continue;
+            if(auto closed=owner->close_popup(it->index,canceled);!closed)return closed;
+            if(!impl_->active||impl_->domain->menu_revision!=revision||i>=impl_->nodes.size()||
+               !impl_->nodes[i].popup||!impl_->nodes[i].popup->opened||impl_->nodes[i].popup->epoch!=epoch)return {};
+        }
+    }
     auto callbacks=impl_->end_popup(i,true,canceled);auto invoke=impl_->invoke;
     for(auto& callback:callbacks) {if(!ready()) break;invoke(std::move(callback));}return {};
 }
@@ -3808,6 +3992,12 @@ void WidgetState::advance_touch_motion(runtime::Clock::time_point now){
 core::Result<void> WidgetState::input(const WidgetInput& incoming){
     if(auto r=ready();!r)return r;
     using Kind=WidgetInputKind;
+    struct KeyboardDispatch final {
+        std::size_t& depth;bool active;
+        KeyboardDispatch(std::size_t& value,bool keyboard):depth(value),active(keyboard){if(active)++depth;}
+        ~KeyboardDispatch(){if(active)--depth;}
+    } keyboard_dispatch{impl_->domain->keyboard_dispatch_depth,
+        (incoming.kind==Kind::key_down||incoming.kind==Kind::key_up)&&!incoming.text_service};
     if(incoming.kind==WidgetInputKind::focus_lost){if(auto r=touch_cancel();!r)return r;}
     else if(impl_->touch_motion.active()&&(incoming.kind==WidgetInputKind::pointer_down||incoming.kind==WidgetInputKind::scroll||incoming.kind==WidgetInputKind::key_down)){
         ++impl_->touch_revision;impl_->touch_motion.cancel();impl_->motion_activity();
@@ -3972,6 +4162,14 @@ core::Result<void> WidgetState::input_impl(const WidgetInput& incoming,WidgetInp
         return core::fail(core::ErrorCode::invalid_argument,"A text revision guard requires targeted text-service input");
     if(event.local_position&&(!std::isfinite(event.local_position->x)||!std::isfinite(event.local_position->y)))
         return core::fail(core::ErrorCode::invalid_argument,"Invalid local widget input position");
+    if(event.kind==WidgetInputKind::pointer_down||event.kind==WidgetInputKind::pointer_up||event.kind==WidgetInputKind::pointer_move||
+       event.kind==WidgetInputKind::pointer_leave||event.kind==WidgetInputKind::pointer_cancel||event.kind==WidgetInputKind::scroll||
+       event.kind==WidgetInputKind::drop||event.kind==WidgetInputKind::focus||
+       (event.kind==WidgetInputKind::focus_lost&&!impl_->domain->keyboard_dispatch_depth)||
+       (event.kind==WidgetInputKind::context_request&&!impl_->domain->keyboard_dispatch_depth))
+        set_keyboard_focus_visible(false);
+    else if(event.kind==WidgetInputKind::key_down&&!event.text_service)
+        set_keyboard_focus_visible(true);
     // Scroll can be routed to an embedded child through input_impl directly.
     // Cancel there as well as for ordinary owner-thread input delivery.
     if(impl_->touch_context_pending&&(event.kind==WidgetInputKind::pointer_down||event.kind==WidgetInputKind::pointer_up||event.kind==WidgetInputKind::pointer_cancel||
@@ -4651,7 +4849,7 @@ CanvasFrame WidgetState::frame(Size size,std::size_t* popup_start,const CaptureF
     auto draw_menu_item=[&](auto& layer,std::size_t i) {
         const auto& n=impl_->nodes[i];const bool enabled=impl_->effective_enabled(i);const auto& o=*n.menu_item;const auto r=n.bounds;const bool compact=*o.compact,inactive=o.state==MenuItemState::inactive;
         const bool feedback=impl_->transient_feedback_enabled(i);
-        const bool selected=impl_->item_selected(i) || (feedback&&n.parent!=absent&&impl_->nodes[n.parent].popup&&impl_->focused==i);
+        const bool selected=impl_->item_selected(i) || (feedback&&impl_->domain->keyboard_focus_visible&&n.parent!=absent&&impl_->nodes[n.parent].popup&&impl_->focused==i);
         const auto background=selected?(compact?primary:muted):inactive?WidgetColor{.1370945126,.1402995437,.1419020444,1}:
             enabled&&feedback&&impl_->pressed==i?muted:enabled&&feedback&&impl_->hovered==i?WidgetColor{.1230252981,.1252803057,.1275353134,1}:WidgetColor{0,0,0,0};
         layer_panel(layer,r,background,compact?0:4);
@@ -4733,7 +4931,7 @@ CanvasFrame WidgetState::frame(Size size,std::size_t* popup_start,const CaptureF
         }
         if(n.color){n.color->options.enabled=enabled;n.color->paint(target,r,impl_->presentation_surface()?impl_->presentation_surface()->backing_scale():1);return;}
         const bool feedback=impl_->transient_feedback_enabled(i);
-        const bool hovered=feedback&&impl_->hovered==i,pressed=feedback&&impl_->pressed==i,focus_feedback=feedback&&impl_->focused==i;
+        const bool hovered=feedback&&impl_->hovered==i,pressed=feedback&&(impl_->pressed==i||anchored_popup_pressed(i)),focus_feedback=feedback&&impl_->domain->keyboard_focus_visible&&impl_->focused==i;
         if(n.color_button){target.images.push_back({r,n.color_button->paint({r.width,r.height},enabled&&hovered,enabled&&pressed,enabled&&focus_feedback,impl_->appearance.primary),{},enabled?1.f:.32f});return;}
         if(n.menu_item) {draw_menu_item(target,i);return;}
         if(n.divider) {draw_divider(target,n);return;}
@@ -4914,9 +5112,10 @@ CanvasFrame WidgetState::frame(Size size,std::size_t* popup_start,const CaptureF
             const auto source=n.paint_source==absent?i:n.paint_source;const auto& owner=impl_->nodes[source];
             const bool feedback=impl_->transient_feedback_enabled(source);
             const WidgetPaintState state{{n.bounds.width,n.bounds.height},impl_->effective_enabled(i),
-                feedback&&impl_->descendant(impl_->hovered,source),feedback&&impl_->pressed==source,feedback&&impl_->focused==source,
+                feedback&&impl_->descendant(impl_->hovered,source),feedback&&(impl_->pressed==source||anchored_popup_pressed(source)),feedback&&impl_->focused==source,
                 owner.checked,impl_->nodes[owner.default_content==absent?source:owner.default_content].children.size(),
-                impl_->presentation_surface()?impl_->presentation_surface()->backing_scale():1,impl_->resolved_font_family,impl_->appearance.text_styles};
+                impl_->presentation_surface()?impl_->presentation_surface()->backing_scale():1,impl_->resolved_font_family,impl_->appearance.text_styles,
+                feedback&&impl_->focused==source&&impl_->domain->keyboard_focus_visible};
             struct Guard{bool& local;bool& domain;Guard(bool& l,bool& d):local(l),domain(d){local=domain=true;}~Guard(){local=domain=false;}}guard{impl_->painting,impl_->domain->painting};
             // Explicit subtree captures preserve their fresh-provider contract;
             // ordinary presentation retains an unchanged widget's drawing.

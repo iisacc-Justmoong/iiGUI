@@ -1,0 +1,9 @@
+<!-- Merge into the app's application element; pass this exact authority to AndroidClipboardEndpoint. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <provider android:name="com.iisacc.iigui.AndroidClipboardProvider"
+                  android:authorities="${applicationId}.iigui.clipboard"
+                  android:exported="false"
+                  android:grantUriPermissions="true" />
+    </application>
+</manifest>

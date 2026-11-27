@@ -91,7 +91,7 @@ template<class Policy>class BasicNativeCard final {
         try {
             const auto geometry=value->model.geometry(state.size.width,state.size.height);
             if(!geometry)return ii::core::fail(ii::core::ErrorCode::invalid_argument,"Invalid card paint extent");
-            const auto& g=*geometry;const auto& c=value->model.configuration();auto visual=value->model.visual({state.hovered,state.pressed,state.focused});
+            const auto& g=*geometry;const auto& c=value->model.configuration();auto visual=value->model.visual({state.hovered,state.pressed,(state.focused&&state.focus_visible)});
             if(!state.enabled){visual.text=c.palette.disabled_text;visual.secondary=c.palette.disabled_text;visual.focused=false;}
             auto drawing=std::make_shared<ii::gui::WidgetDrawing>();const auto radius=float((std::min)({value->model.resolved_corner_radius(),state.size.width/2,state.size.height/2}));
             const auto surface=ii::gui::srgb_to_linear(visual.surface),border=ii::gui::srgb_to_linear(visual.border);
@@ -135,7 +135,7 @@ template<class Policy>class BasicNativeCard final {
             const auto radius=float((std::min)({6.,state.size.width/2,state.size.height/2}));
             const ii::gui::Rect bounds{0,0,float(state.size.width),float(state.size.height)};
             if(bounds.width>0&&bounds.height>0){drawing->panels.push_back({bounds,fill,fill,radius});
-                if(state.enabled&&state.focused)drawing->panels.push_back({bounds,focus,focus,radius,1.5f});}
+                if(state.enabled&&(state.focused&&state.focus_visible))drawing->panels.push_back({bounds,focus,focus,radius,1.5f});}
             const auto label=menu?std::string("⋯"):std::string(value->model.action_text());
             if(!label.empty()&&bounds.width>0&&bounds.height>0)drawing->texts.push_back({.bounds=bounds,.text=label,
                 .color=ii::gui::srgb_to_linear(state.enabled?c.palette.text:c.palette.disabled_text),.font_size=menu?16.f:12.f,.font_weight=500,

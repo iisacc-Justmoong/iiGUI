@@ -1,5 +1,7 @@
 #include <iiGUI/NativeDesktop_p.hpp>
 #include <iiGUI/DesktopCommon.h>
+#include <iiGUI/CanvasClipboard.h>
+#include "ClipboardMimeMap.h"
 #include "ReadinessWait.h"
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
@@ -45,5 +47,64 @@ core::Result<ClipboardContent> read_x11_selection(void* raw,std::uintptr_t windo
 }
 core::Result<ClipboardContent> read_clipboard(){try{require();auto selection=XInternAtom(desktop.display,"CLIPBOARD",False);if(XGetSelectionOwner(desktop.display,selection)==desktop.window)return desktop.value;return detail::read_x11_selection(desktop.display,desktop.window,selection);}catch(...){return core::fail(core::ErrorCode::failed,"Cannot read the native clipboard",std::current_exception());}}
 core::Result<void> write_clipboard(const ClipboardContent& value){if(!detail::valid_clipboard(value))return core::fail(core::ErrorCode::invalid_argument,"Invalid clipboard data");try{require();desktop.formats.clear();desktop.value=value;const auto put=[&](const char* name,std::string bytes){desktop.formats[XInternAtom(desktop.display,name,False)]=std::make_shared<const std::string>(std::move(bytes));};if(!value.text.empty()){put("UTF8_STRING",value.text);put("text/plain;charset=utf-8",value.text);}std::string list;for(const auto& path:value.files)list+=uri(path)+"\r\n";if(!value.url.empty())list+=value.url+"\r\n";if(!list.empty())put("text/uri-list",std::move(list));if(!value.image.empty())put(value.image_mime.c_str(),{reinterpret_cast<const char*>(value.image.data()),value.image.size()});XSetSelectionOwner(desktop.display,XInternAtom(desktop.display,"CLIPBOARD",False),desktop.window,CurrentTime);XConvertSelection(desktop.display,XInternAtom(desktop.display,"CLIPBOARD_MANAGER",False),XInternAtom(desktop.display,"SAVE_TARGETS",False),None,desktop.window,CurrentTime);XFlush(desktop.display);return {};}catch(...){return core::fail(core::ErrorCode::failed,"Cannot write the native clipboard",std::current_exception());}}
+core::Result<MultiFormatClipboardData> read_multiformat_pasteboard(void* raw,const std::vector<std::string>& names){
+    if(!raw)return core::fail(core::ErrorCode::invalid_argument,"X11 clipboard endpoint is required");
+    try{
+        require();const auto& endpoint=*static_cast<X11ClipboardEndpoint*>(raw);
+        if(endpoint.display!=desktop.display||endpoint.window!=desktop.window)
+            return core::fail(core::ErrorCode::invalid_argument,"X11 clipboard endpoint does not own the selection");
+        // Validate the request before contacting a selection owner.
+        if(auto probe=detail::clipboard_mime_decode({},names);!probe)return std::unexpected(probe.error());
+        auto* display=desktop.display;const auto clipboard=XInternAtom(display,"CLIPBOARD",False);
+        std::vector<std::string> wanted{"text/plain;charset=utf-8","UTF8_STRING","text/plain","text/uri-list",
+                                        "image/png","image/tiff","image/jpeg","image/bmp"};
+        for(const auto& name:names)if(std::ranges::find(wanted,name)==wanted.end())wanted.push_back(name);
+        detail::ClipboardMimeMap values;std::size_t total=0;constexpr std::size_t budget=std::size_t{288}*1024*1024;
+        const auto insert=[&](const std::string& name,const std::string& data){
+            if(data.size()>budget-total)throw std::length_error("X11 clipboard exceeds its combined budget");
+            total+=data.size();values.emplace(name,std::vector<std::uint8_t>(data.begin(),data.end()));
+        };
+        const auto needed=[&](const std::string& name){
+            if(name=="UTF8_STRING"&&values.contains("text/plain;charset=utf-8"))return false;
+            if(name=="text/plain"&&std::ranges::find(names,name)==names.end()&&
+               (values.contains("text/plain;charset=utf-8")||values.contains("UTF8_STRING")))return false;
+            return true;
+        };
+        if(XGetSelectionOwner(display,clipboard)==desktop.window){
+            for(const auto& name:wanted){auto found=desktop.formats.find(XInternAtom(display,name.c_str(),False));
+                if(found!=desktop.formats.end()&&needed(name))insert(name,*found->second);}
+        }else{
+            auto targets=selection(display,desktop.window,clipboard,XInternAtom(display,"TARGETS",False));
+            if(targets.size()%sizeof(unsigned long)||targets.size()/sizeof(unsigned long)>512)throw std::invalid_argument("Invalid X11 clipboard targets");
+            std::vector<Atom> available(targets.size()/sizeof(unsigned long));
+            if(!targets.empty())std::memcpy(available.data(),targets.data(),targets.size());
+            for(const auto& name:wanted){const auto atom=XInternAtom(display,name.c_str(),False);
+                if(needed(name)&&std::ranges::find(available,atom)!=available.end())insert(name,selection(display,desktop.window,clipboard,atom));}
+        }
+        if(!values.contains("text/plain;charset=utf-8"))if(auto found=values.find("UTF8_STRING");found!=values.end())
+            values.emplace("text/plain;charset=utf-8",std::move(found->second));
+        return detail::clipboard_mime_decode(values,names);
+    }catch(...){return core::fail(core::ErrorCode::failed,"Cannot read X11 clipboard formats",std::current_exception());}
+}
+core::Result<void> write_multiformat_pasteboard(void* raw,const MultiFormatClipboardData& payload){
+    if(!raw)return core::fail(core::ErrorCode::invalid_argument,"X11 clipboard endpoint is required");
+    auto encoded=detail::clipboard_mime_encode(payload);if(!encoded)return std::unexpected(encoded.error());
+    try{
+        require();const auto& endpoint=*static_cast<X11ClipboardEndpoint*>(raw);
+        if(endpoint.display!=desktop.display||endpoint.window!=desktop.window)
+            return core::fail(core::ErrorCode::invalid_argument,"X11 clipboard endpoint does not own the selection");
+        auto standard=payload.content;
+        if(auto found=encoded->find("text/plain;charset=utf-8");found!=encoded->end())encoded->emplace("UTF8_STRING",found->second);
+        std::map<Atom,std::shared_ptr<const std::string>> formats;
+        for(const auto& [name,bytes]:*encoded)formats.emplace(XInternAtom(desktop.display,name.c_str(),False),
+            std::make_shared<const std::string>(bytes.begin(),bytes.end()));
+        const auto clipboard=XInternAtom(desktop.display,"CLIPBOARD",False);
+        XSetSelectionOwner(desktop.display,clipboard,desktop.window,CurrentTime);
+        if(XGetSelectionOwner(desktop.display,clipboard)!=desktop.window)throw std::runtime_error("Cannot own X11 clipboard");
+        desktop.value=std::move(standard);desktop.formats=std::move(formats);
+        XConvertSelection(desktop.display,XInternAtom(desktop.display,"CLIPBOARD_MANAGER",False),
+            XInternAtom(desktop.display,"SAVE_TARGETS",False),None,desktop.window,CurrentTime);XFlush(desktop.display);return {};
+    }catch(...){return core::fail(core::ErrorCode::failed,"Cannot write X11 clipboard formats",std::current_exception());}
+}
 core::Result<void> open_external_url(std::string_view value){if(!detail::valid_external_url(value))return core::fail(core::ErrorCode::invalid_argument,"Expected a web, mail, or Society account URL");GError* error=nullptr;std::string url(value);if(!g_app_info_launch_default_for_uri(url.c_str(),nullptr,&error)){std::string message=error?error->message:"Desktop URL launch failed";if(error)g_error_free(error);return core::fail(core::ErrorCode::failed,std::move(message));}return {};}
 }

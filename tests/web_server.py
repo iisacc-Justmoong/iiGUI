@@ -15,7 +15,7 @@ spec.loader.exec_module(module)
 
 class WebServerTest(unittest.TestCase):
     def test_cross_origin_isolation_headers(self):
-        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(module.IsolatedHandler, directory=str(root / "examples/HelloHosts")))
+        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(module.IsolatedHandler, directory=str(root / "resources/fixtures/web-server")))
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
         try:

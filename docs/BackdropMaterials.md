@@ -131,7 +131,12 @@ layout or drawing; they do not rebuild its owning view.
 재진입은 기존 공급자와 같은 방식으로 처리하며, 틴트 방식과 채색된 방식 사이의
 교체나 해제는 팝오버 콘텐츠와 수명을 바꾸지 않는다. 지원 여부는
 `IIGUI_POPOVER_UNTINTED_UNDERLAY_API`로 확인할 수 있으며 새 메서드의 심볼을
-제공하는 라이브러리가 필요하다. 공급자 전환·해제 및 재진입은 헤드리스 장면
+제공하는 라이브러리가 필요하다. 채색 그라데이션 정책은 재질에 따른 가장자리
+색상을 `edge_color(material)`로 선택적으로 제공할 수 있다. 반환 형식은 0에서 1
+사이의 유한한 RGB 성분을 담은 `std::array<double, 3>`이다. 제공하지 않는 기존
+정책은 고정 `edge_rgb`를 유지한다. 중심색이나 가장자리색이 바뀌면 채색 래스터를
+갱신하되, 도형 기여도가 같으면 기하 캐시는 재사용한다. 지원 여부는
+`IIGUI_MATERIAL_DYNAMIC_EDGE_API`로 확인한다. 공급자 전환·해제 및 재진입은 헤드리스 장면
 검사로 확인하며 실제 GPU 픽셀 동등성은 별도 검증이 필요하다.
 
 `tests/backdrop.cpp` contains validation, native blurred-pixel, overlay,

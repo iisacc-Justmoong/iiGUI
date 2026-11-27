@@ -23,4 +23,10 @@ struct Colors{inline static constexpr WidgetColor panel_window_alt{},panel_surfa
 struct Policy{using Model=BasicMobileNavigationModel<ModelPolicy>;using Motion=BasicMobileNavigationMotion<MotionPolicy>;using Configuration=::Configuration;using Item=::Item;using Platform=::Platform;using Color=WidgetColor;using Tokens=::Tokens;using Colors=::Colors;using Material=::Material;using MaterialConfiguration=MaterialConfig;using MaterialDensity=Density;using MaterialBackdrop=Backdrop;using IconCache=Cache;using Callbacks=::Callbacks;};
 }
 int main(){using View=ii::gui::BasicNativeMobileNavigation<Policy>;auto tree=std::make_shared<detail::WidgetState>([](ii::runtime::Task t){t();});auto host=take(tree->content_host({},"host",{402,88}));Configuration c;c.items={{"a","Home","home","Home"},{"b","Tools","plus","Tools"}};c.current_index=0;auto owner=std::make_shared<int>(1);std::weak_ptr<int> weak=owner;std::optional<View> view;
+ WidgetPaintState paint;paint.size={48,48};paint.focused=true;paint.focus_visible=false;
+ auto pointer=BasicMobileTabPainter<Policy>::item(c.items[0],false,true,false,false,{},nullptr,paint);
+ check(pointer->panels.empty(),"Pointer-focused mobile tab drew keyboard focus decoration");
+ paint.focus_visible=true;
+ auto keyboard=BasicMobileTabPainter<Policy>::item(c.items[0],false,true,false,false,{},nullptr,paint);
+ check(keyboard->panels.size()==1&&keyboard->panels.front().stroke_width>0,"Keyboard-focused mobile tab did not draw its focus decoration");
  good(host.set_content([&](WidgetBuilder& b)->ii::core::Result<void>{Callbacks cb;cb.activated=[held=owner](int){};auto v=View::create(b,{},"tabs",c,std::move(cb));if(!v)return std::unexpected(v.error());view=*v;return {};}));owner.reset();(void)take(tree->drawing_snapshot({402,88}));good(host.clear_content());for(const auto& marker:Cache::retained)check(marker.expired(),"Retired navigation retained its icon cache");check(weak.expired()&&!view->set_options(c),"Retired navigation retained callback or accepted update");tree->close();}

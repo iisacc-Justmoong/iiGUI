@@ -351,7 +351,7 @@ class BasicNativeTable final {
                 .font_size=float(header_size), .font_weight=header_weight, .alignment=ii::gui::TextAlignment::center,
                 .font_family=paint.font_family, .line_height=float(header_line),
                 .clip=ii::gui::Rect{float(column.offset), 0, float(column.extent), float(paint.size.height)}});
-            if (paint.focused && state->authored.sorting_enabled && state->focused_header == data.key && paint.size.height >= 2) {
+            if ((paint.focused&&paint.focus_visible) && state->authored.sorting_enabled && state->focused_header == data.key && paint.size.height >= 2) {
                 const auto left_edge = (std::max)(0., column.offset), right_edge = (std::min)(paint.size.width, column.offset + column.extent);
                 if (right_edge - left_edge >= 2) {
                     const auto focus = color(a.palette.current);

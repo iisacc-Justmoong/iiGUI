@@ -44,14 +44,12 @@ cleanup path. A callback exception crosses the native barrier as a failed Host
 result. Core closes frame registrations and releases callback captures after
 joining owned workers and before deactivating application attachments.
 
-| Contract | Meaning |
-|---|---|
-| `UiExecutor::every(duration)` | Elapsed-time scheduling, unrelated to vertical synchronization. A 16 ms timer requests 62.5 calls/s, not 60 display frames/s. |
-| `FrameLoop::add`, interval zero | Once per eligible phase of each host-driven frame. |
-| Tick interval | Throttle to eligible frame boundaries; no timer-like burst catch-up. |
-| `fixed_update` | Fixed-step simulation with bounded catch-up and dropped-step accounting. |
-| `TickClock::scaled` | Gameplay/animation time scale and pause. |
-| `TickClock::unscaled` | UI and real-time frame work while scaled updates are paused. |
+- Contract: `UiExecutor::every(duration)`; Meaning: Elapsed-time scheduling, unrelated to vertical synchronization. A 16 ms timer requests 62.5 calls/s, not 60 display frames/s.
+- Contract: `FrameLoop::add`, interval zero; Meaning: Once per eligible phase of each host-driven frame.
+- Contract: Tick interval; Meaning: Throttle to eligible frame boundaries; no timer-like burst catch-up.
+- Contract: `fixed_update`; Meaning: Fixed-step simulation with bounded catch-up and dropped-step accounting.
+- Contract: `TickClock::scaled`; Meaning: Gameplay/animation time scale and pause.
+- Contract: `TickClock::unscaled`; Meaning: UI and real-time frame work while scaled updates are paused.
 
 `HostStats::display_callbacks` counts actual delivered display callbacks and
 `display_interval` records the native target interval. The former divided by

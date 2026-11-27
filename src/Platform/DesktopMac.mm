@@ -6,15 +6,21 @@ NSString* native(std::string_view value){return [[NSString alloc] initWithBytes:
 core::Result<void> main_thread(){if(!NSThread.isMainThread)return core::fail(core::ErrorCode::wrong_executor,"Desktop services require the main thread");return {};}
 }
 namespace detail {
-core::Result<ClipboardContent> read_pasteboard(void* native_board){
+// Share validation with clipboard reads while allowing file drags to skip
+// lazy previews that may be expensive or larger than the content limits.
+static core::Result<ClipboardContent> read_pasteboard_contents(void* native_board, bool prefer_files){
     if(auto ready=main_thread();!ready)return std::unexpected(ready.error());
     if(!native_board)return core::fail(core::ErrorCode::invalid_argument,"Pasteboard is unavailable");
     ClipboardContent value;auto board=(__bridge NSPasteboard*)native_board;
-    if(auto text=[board stringForType:NSPasteboardTypeString])value.text=text.UTF8String;
-    if(auto text=[board stringForType:NSPasteboardTypeURL])value.url=text.UTF8String;
     auto files=[board readObjectsForClasses:@[NSURL.class] options:@{NSPasteboardURLReadingFileURLsOnlyKey:@YES}];
     if(files.count>256)return core::fail(core::ErrorCode::out_of_range,"Too many clipboard files");
     for(NSURL* url in files)if(url.fileURL)value.files.emplace_back(url.path.UTF8String);
+    if(prefer_files&&!value.files.empty()){
+        if(!detail::valid_clipboard(value))return core::fail(core::ErrorCode::invalid_argument,"Invalid clipboard payload");
+        return value;
+    }
+    if(auto text=[board stringForType:NSPasteboardTypeString])value.text=text.UTF8String;
+    if(auto text=[board stringForType:NSPasteboardTypeURL])value.url=text.UTF8String;
     for(const auto& pair:std::vector<std::pair<NSPasteboardType,std::string>>{{NSPasteboardTypePNG,"image/png"},{NSPasteboardTypeTIFF,"image/tiff"},{@"public.jpeg","image/jpeg"},{@"com.microsoft.bmp","image/bmp"}}){
         auto data=[board dataForType:pair.first];if(!data)continue;
         if(data.length>64*1024*1024)return core::fail(core::ErrorCode::out_of_range,"Clipboard image exceeds 64 MiB");
@@ -22,6 +28,8 @@ core::Result<ClipboardContent> read_pasteboard(void* native_board){
     }
     if(!detail::valid_clipboard(value))return core::fail(core::ErrorCode::invalid_argument,"Invalid clipboard payload");return value;
 }
+core::Result<ClipboardContent> read_pasteboard(void* native_board){return read_pasteboard_contents(native_board,false);}
+core::Result<ClipboardContent> read_drop_pasteboard(void* native_board){return read_pasteboard_contents(native_board,true);}
 core::Result<void> write_pasteboard(void* native_board, const ClipboardContent& value){
     if(auto ready=main_thread();!ready)return ready;
     if(!detail::valid_clipboard(value))return core::fail(core::ErrorCode::invalid_argument,"Invalid clipboard payload");

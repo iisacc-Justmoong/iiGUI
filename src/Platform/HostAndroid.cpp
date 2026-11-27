@@ -8,6 +8,9 @@
 #include "HostCallback.h"
 #include "AndroidFrameCadence.h"
 #include "AndroidBackInput.h"
+#include "AndroidHostDocument.h"
+#include "AndroidHostDocumentDelivery.h"
+#include "AndroidSecondaryEvents.h"
 #include <iiGUI/DispatchState.h>
 #include <iiGUI/CanvasState.h>
 #include <iiGUI/WidgetState.h>
@@ -20,9 +23,16 @@
 #include <android/window.h>
 #include <limits>
 #include <mutex>
+#include <filesystem>
+#include <condition_variable>
+#include <deque>
 #include <time.h>
 
 namespace ii::gui {
+core::Result<void> start_android_document_picker(AndroidDocumentRequest,AndroidDocumentCompletion);
+core::Result<std::shared_ptr<AndroidSecondaryWindowSession>> start_android_secondary_window(
+    AndroidSecondaryWindowRequest,AndroidSecondaryWindowEvents);
+core::Result<void> close_android_secondary_window(const std::shared_ptr<AndroidSecondaryWindowSession>&);
 namespace {
 thread_local android_app* current_app=nullptr;
 struct WakeGate final {
@@ -33,6 +43,20 @@ struct WakeGate final {
     void detach(){std::lock_guard lock(mutex);if(looper){ALooper_release(looper);looper=nullptr;}}
     ~WakeGate(){detach();}
 };
+// Only picker-owned paths in the explicitly supplied directory may be removed.
+// The caller owns any paths after their successful delivery.
+void discard_document_copies(const std::string& directory,const core::Result<AndroidDocumentSelection>& result) noexcept {
+    if (!result || directory.empty()) return;
+    try {
+        const auto root=std::filesystem::path(directory).lexically_normal();
+        for (const auto& entry:result->entries) {
+            if (entry.temporary_path.empty()) continue;
+            const auto file=std::filesystem::path(entry.temporary_path).lexically_normal();
+            if (file.parent_path()!=root || !file.filename().string().starts_with("iigui-document-")) continue;
+            std::error_code ignored;std::filesystem::remove(file,ignored);
+        }
+    } catch (...) {}
+}
 }
 namespace detail {android_app* android_application()noexcept{return current_app;}}
 
@@ -75,6 +99,18 @@ struct Host::Impl final {
     std::shared_ptr<MotionPreferences> preferences=std::make_shared<MotionPreferences>();
     struct FrameGate final {Impl* owner=nullptr;bool pending=false;};
     std::shared_ptr<FrameGate> frame_gate=std::make_shared<FrameGate>();
+    std::vector<std::shared_ptr<detail::AndroidHostDocumentPending>> documents;
+    struct SecondaryLink final {
+        detail::AndroidSecondaryQueue queue;
+        Impl* owner=nullptr; // Accessed only by the native Looper thread.
+        std::shared_ptr<WakeGate> wake;
+    };
+    Impl* parent=nullptr;
+    std::vector<std::shared_ptr<SecondaryLink>> children;
+    std::shared_ptr<SecondaryLink> secondary_link;
+    std::shared_ptr<AndroidSecondaryWindowSession> secondary_session;
+    std::shared_ptr<void> secondary_window;
+    int secondary_density=0;
     static detail::PendingCallbacks<FrameGate>& pending_frames(){static thread_local detail::PendingCallbacks<FrameGate> pending(128);return pending;}
     bool opened=false,draining=false,mounting=false,resumed=false,close_pending=false;
     std::size_t motion_clients=0;std::int64_t last_frame=0;
@@ -93,7 +129,8 @@ struct Host::Impl final {
     template<class F>void guard(F&& work)noexcept{try{work();}catch(...){remember("Android GUI callback failed",std::current_exception());defer_close();}}
     void update(){
         const auto density=AConfiguration_getDensity(app->config);
-        surface.scale=density>0&&density<1000?density/160.:1.;state.backing_scale=surface.scale;
+        const auto display_density=secondary_density>0?secondary_density:density;
+        surface.scale=display_density>0&&display_density<1000?display_density/160.:1.;state.backing_scale=surface.scale;
         if(surface.window)state.size={ANativeWindow_getWidth(surface.window)/surface.scale,ANativeWindow_getHeight(surface.window)/surface.scale};
         surface.active=resumed&&surface.window;state.visible=surface.active&&phase==Phase::running;
     }
@@ -137,13 +174,79 @@ struct Host::Impl final {
         .frames=[this]()->core::Result<runtime::FrameLoop*>{if(!frames())motion_frames=std::make_unique<runtime::FrameLoop>(dispatch->loop);ensure_cadence();return frames();},
         .activity=[this](bool active){if(active)++motion_clients;else if(motion_clients)--motion_clients;if(motion_clients||options.frame_loop)ensure_cadence();},.preferences=preferences,.renderer=options.renderer,
         .events=[this]()->core::Result<runtime::EventLoop*>{return &dispatch->loop;},.presentations=presentations};}
-    void defer_close()noexcept{close_pending=true;dispatch->retire();dispatch->loop.request_stop();gate->signal();}
+    void defer_close()noexcept{close_pending=true;dispatch->retire();if(!parent)dispatch->loop.request_stop();gate->signal();}
+    void secondary_events(){
+        if(!secondary_link)return;
+        auto events=detail::take_android_secondary(secondary_link->queue);
+        struct ReleaseFences final {std::deque<detail::AndroidSecondaryQueuedEvent>& events;
+            ~ReleaseFences(){for(auto& event:events)detail::finish_android_secondary_fence(event.fence);}} release{events};
+        try { for(auto& queued:events){
+            auto& value=queued.value;
+            // Destruction must still tear down the renderer when an earlier
+            // queued input or error has already requested closure.
+            if(phase==Phase::running&&(!close_pending||value.kind==AndroidSecondaryWindowEventKind::surface_destroyed)){
+                switch(value.kind){
+                case AndroidSecondaryWindowEventKind::surface_created:
+                case AndroidSecondaryWindowEventKind::surface_changed:
+                    if(!value.native_window){remember("Android secondary surface is unavailable");defer_close();break;}
+                    secondary_window=value.native_window;surface.window=static_cast<ANativeWindow*>(secondary_window.get());
+                    surface.ime_parent=value.native_parent;secondary_density=value.density_dpi;update();
+                    notify(detail::AndroidSurfaceEventKind::window);ensure_cadence();
+                    if(opened&&callbacks.resized)callbacks.resized(state.size);
+                    break;
+                case AndroidSecondaryWindowEventKind::surface_destroyed:
+                    surface.window=nullptr;update();canvas.clear();notify(detail::AndroidSurfaceEventKind::window);
+                    secondary_window.reset();surface.ime_parent.reset();break;
+                case AndroidSecondaryWindowEventKind::pointer:
+                case AndroidSecondaryWindowEventKind::key:
+                    if(value.kind==AndroidSecondaryWindowEventKind::key){
+                        if(auto back=detail::android_back_close(AINPUT_EVENT_TYPE_KEY,value.key_code,value.action,value.flags)){
+                            if(*back&&may_close())defer_close();break;
+                        }
+                    }
+                    if(widgets){const detail::AndroidSurfaceEvent event{detail::AndroidSurfaceEventKind::secondary_input,nullptr,&value};
+                        (void)widgets->native_event(&event);}
+                    break;
+                case AndroidSecondaryWindowEventKind::error:remember(value.message.empty()?"Android secondary window failed":value.message);defer_close();break;
+                case AndroidSecondaryWindowEventKind::closed:defer_close();break;
+                }
+            }
+            detail::finish_android_secondary_fence(queued.fence);
+        }} catch (...) {
+            // ReleaseFences runs during unwinding. Stop every renderer first so
+            // the Java surface callback cannot return while it is still in use.
+            surface.window=nullptr;surface.active=false;canvas.clear();
+            if(widgets){widgets->close();widgets.reset();}
+            secondary_window.reset();surface.ime_parent.reset();throw;
+        }
+    }
     void close()noexcept{
         if(phase!=Phase::running)return;phase=Phase::closing;activity.close();foreground.close();frame_gate->owner=nullptr;dispatch->retire();
         canvas.clear();if(widgets){widgets->close();widgets.reset();}
-        state.visible=false;state.closed=true;presentations->close();surface.active=false;phase=Phase::closed;dispatch->loop.request_stop();
-        if(callbacks.closed)try{callbacks.closed();}catch(...){remember("Android close callback failed",std::current_exception());}
+        state.visible=false;state.closed=true;presentations->close();surface.active=false;surface.window=nullptr;
+        secondary_window.reset();surface.ime_parent.reset();phase=Phase::closed;
+        if(!parent)dispatch->loop.request_stop();
+        auto closing_children=std::move(children);
+        if(parent){std::erase(parent->children,secondary_link);parent=nullptr;}
+        auto link=std::move(secondary_link);auto session=std::move(secondary_session);
+        if(link){
+            auto pending=detail::retire_android_secondary(link->queue);link->owner=nullptr;
+            for(auto& value:pending)detail::finish_android_secondary_fence(value.fence);
+        }
+        if(session)(void)close_android_secondary_window(session);
+        (void)dispatch->disconnect();
+        auto canceled=std::move(documents);auto closed=std::move(callbacks.closed);
         gate->signal();
+        gate->detach();
+        // After state retirement, callbacks may release their owning objects.
+        // No Host members are touched after the first external callback.
+        for(auto& child:closing_children)if(child->owner)child->owner->close();
+        for(auto& document:canceled){
+            auto delivery=detail::cancel_android_host_document(document);
+            if(delivery.abandoned)discard_document_copies(delivery.directory,*delivery.abandoned);
+            if(delivery.completion)try{delivery.completion(std::move(delivery.result));}catch(...){}
+        }
+        if(closed)try{closed();}catch(...){}
     }
     bool may_close(){return !callbacks.close_requested||callbacks.close_requested();}
     void command(std::int32_t command){guard([&]{
@@ -170,6 +273,7 @@ struct Host::Impl final {
         if(widgets){const detail::AndroidSurfaceEvent event{detail::AndroidSurfaceEventKind::input,input};handled=widgets->native_event(&event)?1:0;}
     });return handled;}
     void drain(){if(phase!=Phase::running||draining)return;if(close_pending){close();return;}guard([&]{
+        secondary_events();if(close_pending)return;
         struct Reset final{bool& value;~Reset(){value=false;}} reset{draining};draining=true;++statistics.dispatches;update();
         if(!opened&&surface.active){opened=true;detail::deliver_host_opened(callbacks.opened);if(phase==Phase::running&&!close_pending){foreground.open();activity.open();}}
         if(!opened||phase!=Phase::running)return;
@@ -178,8 +282,30 @@ struct Host::Impl final {
         if(close_pending||phase!=Phase::running)return;
         dispatch->loop.poll(options.budget);
         if(dispatch->loop.state()==runtime::LoopState::stopped){defer_close();return;}
+        std::vector<detail::AndroidHostDocumentDelivery> ready_documents;
+        for(auto it=documents.begin();it!=documents.end();){
+            auto delivery=detail::take_android_host_document(*it);
+            if(delivery.completion){ready_documents.push_back(std::move(delivery));it=documents.erase(it);}
+            else ++it;
+        }
+        for(auto& delivery:ready_documents){
+            if(close_pending||phase!=Phase::running){
+                discard_document_copies(delivery.directory,delivery.result);
+                delivery.result=AndroidDocumentSelection{.canceled=true};
+            }
+            try{delivery.completion(std::move(delivery.result));}
+            catch(...){remember("Android document callback failed",std::current_exception());defer_close();}
+        }
         if(surface.active&&phase==Phase::running&&!close_pending){if(widgets)widgets->present();canvas.flush(surface.scale,state.size.height);}
-    });if(close_pending)close();}
+    });
+        if(close_pending){close();return;}
+        auto active_children=children;
+        for(auto& child:active_children){
+            auto* host=child->owner;if(!host)continue;
+            if(host->resumed!=resumed){host->resumed=resumed;host->update();host->notify(detail::AndroidSurfaceEventKind::activation);}
+            host->drain();
+        }
+    }
 };
 
 core::Result<std::shared_ptr<PresentationSource>> Host::presentation_source() const {
@@ -229,8 +355,70 @@ core::Result<void> Host::run(HostCallbacks callbacks){
 core::Result<void> Host::show_external(HostCallbacks){if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"External host requires its owner thread");return core::fail(core::ErrorCode::unsupported,"External event-loop hosting is not implemented on Android");}
 core::Result<void> Host::attach_external(void*,HostCallbacks){if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"External host requires its owner thread");return core::fail(core::ErrorCode::unsupported,"External surface hosting is not implemented on Android");}
 core::Result<void> Host::external_parent_resized(){if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"External host requires its owner thread");return core::fail(core::ErrorCode::unsupported,"External surface hosting is not implemented on Android");}
-core::Result<void> Host::show(Host&,HostCallbacks){return core::fail(core::ErrorCode::unsupported,"Android secondary windows are not implemented");}
-core::Result<void> Host::choose_file(FileDialogOptions,FileDialogCompletion){return core::fail(core::ErrorCode::unsupported,"Android document picker is not implemented");}
+core::Result<void> Host::show(Host& parent,HostCallbacks callbacks){
+    return show(parent,AndroidSecondaryWindowKind::activity,-1,std::move(callbacks));
+}
+core::Result<void> Host::show(Host& parent,AndroidSecondaryWindowKind kind,int display_id,HostCallbacks callbacks){
+    if(!is_ui_thread()||!parent.is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Android windows require their native Looper thread");
+    if(this==&parent||parent.impl_->parent)return core::fail(core::ErrorCode::invalid_argument,"Android secondary windows require a primary parent");
+    if(impl_->phase!=Impl::Phase::created)return core::fail(core::ErrorCode::busy,"Android host is single use");
+    if(auto ready=parent.impl_->ready();!ready)return ready;
+    if(impl_->app!=parent.impl_->app)return core::fail(core::ErrorCode::invalid_argument,"Android windows must share an Activity");
+    if(impl_->options.event_loop&&impl_->options.event_loop!=&parent.impl_->dispatch->loop)
+        return core::fail(core::ErrorCode::invalid_argument,"Secondary windows must share their parent's event loop");
+    if(impl_->options.frame_loop)return core::fail(core::ErrorCode::invalid_argument,"Secondary windows manage their own display cadence");
+    if(static_cast<unsigned>(kind)>static_cast<unsigned>(AndroidSecondaryWindowKind::external_display)||
+       (kind==AndroidSecondaryWindowKind::external_display&&display_id<0))
+        return core::fail(core::ErrorCode::invalid_argument,"Invalid Android secondary display");
+    try{
+        auto link=std::make_shared<Impl::SecondaryLink>();link->owner=impl_.get();link->wake=impl_->gate;
+        AndroidSecondaryWindowRequest request;request.java_vm=impl_->app->activity->vm;request.activity=impl_->app->activity->clazz;
+        request.kind=kind;request.display_id=display_id;request.title=impl_->options.title;
+        auto events=[link](const AndroidSecondaryWindowEvent& value){
+            auto admitted=detail::enqueue_android_secondary(link->queue,value);if(!admitted.accepted)return;
+            link->wake->signal();
+            detail::wait_android_secondary_fence(admitted.fence);
+        };
+        impl_->parent=parent.impl_.get();impl_->secondary_link=link;impl_->resumed=parent.impl_->resumed;impl_->phase=Impl::Phase::running;
+        impl_->dispatch=std::make_shared<detail::DispatchState>(impl_->options.task_capacity,&parent.impl_->dispatch->loop);
+        impl_->surface.sender=impl_->dispatch->loop.sender();impl_->callbacks=std::move(callbacks);
+        impl_->gate->attach(impl_->app->looper);impl_->dispatch->connect([wake=impl_->gate]()noexcept{wake->signal();});
+        parent.impl_->children.push_back(link);
+        auto started=start_android_secondary_window(std::move(request),std::move(events));
+        if(!started){impl_->close();return std::unexpected(started.error());}
+        impl_->secondary_session=std::move(*started);impl_->gate->signal();return {};
+    }catch(...){if(impl_->phase==Impl::Phase::running)impl_->close();return core::fail(core::ErrorCode::failed,"Cannot open Android secondary window",std::current_exception());}
+}
+core::Result<void> Host::choose_file(AndroidDocumentRequest request,AndroidDocumentCompletion completion){
+    if(auto ready=impl_->ready();!ready)return ready;
+    if(impl_->documents.size()>=32)return core::fail(core::ErrorCode::busy,"Too many Android document requests");
+    request.java_vm=impl_->app->activity->vm;request.activity=impl_->app->activity->clazz;
+    if(auto valid=detail::validate_android_document_request(request,completion);!valid)return valid;
+    auto pending=std::make_shared<detail::AndroidHostDocumentPending>();
+    pending->completion=std::move(completion);pending->directory=request.temporary_directory;
+    impl_->documents.push_back(pending);
+    auto started=start_android_document_picker(std::move(request),[pending,wake=impl_->gate](core::Result<AndroidDocumentSelection> result){
+        if(detail::receive_android_host_document(pending,result))wake->signal();
+        else discard_document_copies(pending->directory,result);
+    });
+    if(!started){std::erase(impl_->documents,pending);return started;}
+    return {};
+}
+core::Result<void> Host::choose_file(FileDialogOptions options,FileDialogCompletion completion){
+    if(auto ready=impl_->ready();!ready)return ready;
+    if(!completion)return core::fail(core::ErrorCode::invalid_argument,"Android file dialog requires a completion");
+    const auto* storage=impl_->app->activity->internalDataPath;
+    auto request=detail::android_host_document_request(options,impl_->app->activity->vm,
+        impl_->app->activity->clazz,storage?storage:"");
+    if(!request)return std::unexpected(request.error());
+    const auto mode=options.mode;const auto directory=request->temporary_directory;
+    return choose_file(std::move(*request),[mode,directory,completion=std::move(completion)](core::Result<AndroidDocumentSelection> selected)mutable{
+        if(!selected){completion(std::unexpected(selected.error()));return;}
+        auto converted=detail::android_host_document_selection(mode,*selected);
+        if(mode!=FileDialogMode::open||!converted)discard_document_copies(directory,selected);
+        completion(std::move(converted));
+    });
+}
 core::Result<void> Host::window_action(WindowAction){return core::fail(core::ErrorCode::unsupported,"Android owns activity geometry");}
 core::Result<void> Host::set_app_menu(std::vector<AppMenuItem>){return core::fail(core::ErrorCode::unsupported,"Android native menus are not implemented");}
 core::Result<void> Host::set_title(std::string_view title){if(auto r=impl_->ready();!r)return r;if(!detail::valid_title(title))return core::fail(core::ErrorCode::invalid_argument,"Invalid Android window title");impl_->state.title=title;return {};}

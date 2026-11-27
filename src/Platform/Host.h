@@ -9,6 +9,10 @@
 #include <iiSDKCore/Runtime/EventLoop.h>
 #include <iiSDKCore/Runtime/HostLoop.h>
 #include <iiSDKCore/Runtime/FrameLoop.h>
+#if defined(__ANDROID__)
+#include <iiGUI/AndroidDocumentPicker.h>
+#include <iiGUI/AndroidSecondaryWindowHost.h>
+#endif
 #include <concepts>
 #include <functional>
 #include <memory>
@@ -177,7 +181,24 @@ public:
     // Nonblocking secondary window. It shares the parent's Core pump and closes
     // with its parent; callbacks/UiExecutor retire independently of that parent.
     [[nodiscard]] core::Result<void> show(Host& parent,HostCallbacks callbacks = {});
+#if defined(__ANDROID__)
+    // Opens a Dialog or a Presentation on an explicitly selected display.
+    // Surface and input callbacks are serialized on the parent's Host thread.
+    [[nodiscard]] core::Result<void> show(Host& parent,AndroidSecondaryWindowKind kind,int display_id,
+                                          HostCallbacks callbacks = {});
+#endif
     [[nodiscard]] core::Result<void> choose_file(FileDialogOptions,FileDialogCompletion);
+#if (defined(__linux__) && !defined(__ANDROID__)) || defined(_WIN32)
+    // Borrowed native clipboard endpoint for read/write_multiformat_pasteboard.
+    // It is confined to this thread and expires when the owning Host closes.
+    [[nodiscard]] core::Result<void*> clipboard_endpoint();
+#endif
+#if defined(__ANDROID__)
+    // Uses this Host's Activity and delivers URI, temporary copy and grants on
+    // the Host thread. The supplied VM/Activity fields are replaced by Host.
+    // Closing the Host completes outstanding requests as canceled.
+    [[nodiscard]] core::Result<void> choose_file(AndroidDocumentRequest,AndroidDocumentCompletion);
+#endif
     [[nodiscard]] core::Result<void> window_action(WindowAction);
     // Call synchronously from a primary-button press in a custom drag region.
     [[nodiscard]] core::Result<void> begin_window_drag();

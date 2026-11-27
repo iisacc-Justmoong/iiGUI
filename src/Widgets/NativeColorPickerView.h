@@ -124,9 +124,9 @@ template<class Policy>class BasicNativeColorPicker final {
             if (!input.enabled) fill.alpha *= .5f;
             result->panels.push_back({{0, 0, width, height}, fill, fill, 4});
             const auto selected = value == state->snapshot.color;
-            const auto border = input.focused ? ii::gui::Color{.006f, .22f, 1, 1} :
+            const auto border = (input.focused&&input.focus_visible) ? ii::gui::Color{.006f, .22f, 1, 1} :
                                 selected ? ii::gui::Color{1, 1, 1, .8f} : ii::gui::Color{1, 1, 1, .12f};
-            result->panels.push_back({{0, 0, width, height}, border, border, 4, input.focused || selected ? 1.5f : .5f});
+            result->panels.push_back({{0, 0, width, height}, border, border, 4, (input.focused&&input.focus_visible) || selected ? 1.5f : .5f});
             return std::shared_ptr<const ii::gui::WidgetDrawing>(std::move(result));
         } catch (...) {
             return ii::core::fail(ii::core::ErrorCode::failed, "Recent color paint failed", std::current_exception());

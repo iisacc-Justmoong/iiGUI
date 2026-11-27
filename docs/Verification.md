@@ -10,27 +10,25 @@ cross compilation or header inspection alone is not GUI evidence.
 
 ## Automated checks
 
-| Test | Actual behavior checked |
-|---|---|
-| contracts | UTF-8/NUL/native-size/budget/capacity validation; main-thread construction on AppKit, owner-thread construction elsewhere; inactive/empty endpoint errors |
-| lifecycle | Visible native window; Core timer; Runtime result on UI thread; 820×520 resize; closed snapshot; reentrancy rejection |
-| wakeup | A worker wakes an idle native loop without a frame timer or user input |
-| earlier_deadline | A worker posts an earlier timer while a long native timer is armed |
-| close_veto | Native close veto and later acceptance; cancelled timer does not run |
-| failure | Callback exception becomes a returned error and releases the window |
-| close_failure | A throwing close-veto callback returns an error and still releases the window |
-| shutdown_race | Late weak endpoint rejects after the host has been destroyed |
-| producer_race | Two producers race close; bounded admission and no UI delivery after the close barrier |
-| full_queue | A full one-slot queue does not prevent native startup or lose accepted pre-run work |
-| wrong_thread | Foreign run, inspect, resize, retitle and close operations return wrong_executor |
-| graphics_contracts | Pure geometry/color/radius/panel-count/policy validation and inactive GPU endpoint errors |
-| graphics | Actual native device and sRGB pixel readback, linear blend/gradient/rounded AA, 100-to-1 update coalescing, identical-scene reuse, resize, strict policy and teardown |
-| core_io | A real pipe fixture acknowledges startup and waits for release after I/O admission; readiness wakes the native host, delivers on UI and joins its waiter before teardown |
-| core_operation | Tracked completion owns a temporary weak UI endpoint; scoped timed UI submission runs; removal cancels an earlier scope's timer |
-| core_frame | Borrowed Core loop rejects foreign/blocking drivers; update then prepare_present reaches actual GPU capture for three frames |
-| core_stop | Direct Core submission and terminal request_stop close the native host through normal cleanup |
-| boundary | Public C++/Core boundary; no Qt/SDL package or include; no direct native file creation |
-| tooling | Verifier output stays under build/, foreign execution requires explicit omission, all kits share sources, cross pkg-config cannot inherit host package paths |
+- Test: contracts; Actual behavior checked: UTF-8/NUL/native-size/budget/capacity validation; main-thread construction on AppKit, owner-thread construction elsewhere; inactive/empty endpoint errors
+- Test: lifecycle; Actual behavior checked: Visible native window; Core timer; Runtime result on UI thread; 820×520 resize; closed snapshot; reentrancy rejection
+- Test: wakeup; Actual behavior checked: A worker wakes an idle native loop without a frame timer or user input
+- Test: earlier_deadline; Actual behavior checked: A worker posts an earlier timer while a long native timer is armed
+- Test: close_veto; Actual behavior checked: Native close veto and later acceptance; cancelled timer does not run
+- Test: failure; Actual behavior checked: Callback exception becomes a returned error and releases the window
+- Test: close_failure; Actual behavior checked: A throwing close-veto callback returns an error and still releases the window
+- Test: shutdown_race; Actual behavior checked: Late weak endpoint rejects after the host has been destroyed
+- Test: producer_race; Actual behavior checked: Two producers race close; bounded admission and no UI delivery after the close barrier
+- Test: full_queue; Actual behavior checked: A full one-slot queue does not prevent native startup or lose accepted pre-run work
+- Test: wrong_thread; Actual behavior checked: Foreign run, inspect, resize, retitle and close operations return wrong_executor
+- Test: graphics_contracts; Actual behavior checked: Pure geometry/color/radius/panel-count/policy validation and inactive GPU endpoint errors
+- Test: graphics; Actual behavior checked: Actual native device and sRGB pixel readback, linear blend/gradient/rounded AA, 100-to-1 update coalescing, identical-scene reuse, resize, strict policy and teardown
+- Test: core_io; Actual behavior checked: A real pipe fixture acknowledges startup and waits for release after I/O admission; readiness wakes the native host, delivers on UI and joins its waiter before teardown
+- Test: core_operation; Actual behavior checked: Tracked completion owns a temporary weak UI endpoint; scoped timed UI submission runs; removal cancels an earlier scope's timer
+- Test: core_frame; Actual behavior checked: Borrowed Core loop rejects foreign/blocking drivers; update then prepare_present reaches actual GPU capture for three frames
+- Test: core_stop; Actual behavior checked: Direct Core submission and terminal request_stop close the native host through normal cleanup
+- Test: boundary; Actual behavior checked: Public C++/Core boundary; no Qt/SDL package or include; no direct native file creation
+- Test: tooling; Actual behavior checked: Verifier output stays under build/, foreign execution requires explicit omission, all kits share sources, cross pkg-config cannot inherit host package paths
 
 HelloGUI's separate self-test checks a 250 ms Core timer, a tracked worker
 result of 42 through then_on, an 840×540 logical-unit resize owned by TaskScope,
@@ -74,13 +72,11 @@ iiSDKBuilder 0.1.1 built iiSDKCore 0.15.0, iiGUI 0.1.0 and HelloGUI successfully
 All eight configure/build/install steps in the selected macOS kit succeeded;
 Builder verified the application's arm64 Mach-O executable.
 
-| Configuration / consumer | Passed | Failed | Evidence below build/ |
-|---|---:|---:|---|
-| Debug host regression | 10 | 0 | host-tests.xml |
-| Builder Release host regression | 10 | 0 | release-tests.xml |
-| ASan + UBSan host regression | 10 | 0 | sanitizer-tests.xml |
-| HelloGUI native self-test | 1 | 0 | hello-gui-tests.xml |
-| Relocated installed-package consumer | 1 | 0 | installed-consumer/tests.xml |
+- Configuration / consumer: Debug host regression; Passed: 10; Failed: 0; Evidence below build/: host-tests.xml
+- Configuration / consumer: Builder Release host regression; Passed: 10; Failed: 0; Evidence below build/: release-tests.xml
+- Configuration / consumer: ASan + UBSan host regression; Passed: 10; Failed: 0; Evidence below build/: sanitizer-tests.xml
+- Configuration / consumer: HelloGUI native self-test; Passed: 1; Failed: 0; Evidence below build/: hello-gui-tests.xml
+- Configuration / consumer: Relocated installed-package consumer; Passed: 1; Failed: 0; Evidence below build/: installed-consumer/tests.xml
 
 These are 32 passing CTest entries, including repetition of the same ten host
 checks in three configurations. The source boundary check is included in those
@@ -111,11 +107,9 @@ C++23 Host/UiExecutor API. The same HelloGUI main.cpp was compiled for all
 three platforms. Windows/Linux desktop execution was omitted at the user's
 explicit request, not silently skipped by the test suite.
 
-| Target | Compiler / image | Builder | Host executable tests | Relocated consumer |
-|---|---|---|---|---|
-| Windows x64 | LLVM-MinGW Clang 23.1.2; PE32+ x64 | Core → iiGUI → HelloGUI, all 8 steps passed | Test binary compiled; 2 build-host checks passed; native execution not run | Installed/moved, configured and linked; execution not run |
-| Linux ARM64 | Clang 21 with GCC 14/libstdc++ and Debian 13 sysroot; ELF AArch64 | All 8 steps passed | Test binary compiled; 2 build-host checks passed; native execution not run | Installed/moved, configured and linked; execution not run |
-| macOS ARM64 | Apple Clang 21; Mach-O arm64 | All 8 steps passed | 13 checks passed; HelloGUI self-test passed | Installed/moved, configured, linked and executed successfully |
+- Target: Windows x64; Compiler / image: LLVM-MinGW Clang 23.1.2; PE32+ x64; Builder: Core → iiGUI → HelloGUI, all 8 steps passed; Host executable tests: Test binary compiled; 2 build-host checks passed; native execution not run; Relocated consumer: Installed/moved, configured and linked; execution not run
+- Target: Linux ARM64; Compiler / image: Clang 21 with GCC 14/libstdc++ and Debian 13 sysroot; ELF AArch64; Builder: All 8 steps passed; Host executable tests: Test binary compiled; 2 build-host checks passed; native execution not run; Relocated consumer: Installed/moved, configured and linked; execution not run
+- Target: macOS ARM64; Compiler / image: Apple Clang 21; Mach-O arm64; Builder: All 8 steps passed; Host executable tests: 13 checks passed; HelloGUI self-test passed; Relocated consumer: Installed/moved, configured, linked and executed successfully
 
 The macOS ASan/UBSan configuration also passed all 13 checks with no reported
 sanitizer errors. Instrumentation covers iiGUI and its test executable, not
@@ -149,11 +143,9 @@ The same C++23 Graphics/Host API and HelloGUI scene now build through Builder
 for all three desktop targets. The 0.3 reports are isolated from the 0.1/0.2
 artifacts under build/modern-verification/.
 
-| Target | Builder configure/build/install steps | Target execution | Relocated installed consumer |
-|---|---|---|---|
-| macOS ARM64, Apple Clang 21 | All 8 passed | 15 host checks and HelloGUI self-test passed | Compiled, linked and executed, including native GPU capture |
-| Windows x64, LLVM-MinGW Clang 23.1.2 | All 8 passed | Explicitly not run; 2 build-host source/tooling checks passed | Installed/moved, compiled and linked; execution not run |
-| Linux ARM64, Clang 21 + GCC 14 / Debian 13 sysroot | All 8 passed | Explicitly not run; 2 build-host source/tooling checks passed | Installed/moved, compiled and linked; execution not run |
+- Target: macOS ARM64, Apple Clang 21; Builder configure/build/install steps: All 8 passed; Target execution: 15 host checks and HelloGUI self-test passed; Relocated installed consumer: Compiled, linked and executed, including native GPU capture
+- Target: Windows x64, LLVM-MinGW Clang 23.1.2; Builder configure/build/install steps: All 8 passed; Target execution: Explicitly not run; 2 build-host source/tooling checks passed; Relocated installed consumer: Installed/moved, compiled and linked; execution not run
+- Target: Linux ARM64, Clang 21 + GCC 14 / Debian 13 sysroot; Builder configure/build/install steps: All 8 passed; Target execution: Explicitly not run; 2 build-host source/tooling checks passed; Relocated installed consumer: Installed/moved, compiled and linked; execution not run
 
 The macOS ASan/UBSan build also passed all 15 checks with no reported sanitizer
 errors. It instruments iiGUI and the tests, not the prebuilt Core archive,
@@ -211,16 +203,14 @@ before detaching that gate. Direct Core producers and TaskToken cancellation
 use the same native wake path as UiExecutor. Core owns no window/GPU/font API
 and introduces no reverse dependency on iiGUI.
 
-| Validation | Result | Evidence |
-|---|---|---|
-| macOS ARM64 Builder chain | All eight Core/GUI/HelloGUI configure/build/install steps passed | build/foundation-verification/macos/report.json |
-| macOS native host suite | 19/19 passed, including four Core integration cases | macOS run host-tests.xml |
-| HelloGUI with Operation, TaskScope and FrameLoop | 1/1 passed, actual Metal capture and normal close | macOS run hello-gui-tests.xml |
-| Relocated GUI package consumer | 1/1 executed successfully; background=42, GPU capture, Core frames and scoped timer | macOS run installed-consumer/tests.xml |
-| ASan + UBSan across Core and iiGUI | 19/19 GUI checks passed; both libraries instrumented | build/core-foundation-asan/sanitizer-tests.xml |
-| Core Debug / ASan+UBSan / selected TSan | 40/40, 40/40 and 5/5 passed | ../iiSDKCore/build/gui-foundation*/ |
-| Copied relocated Core Runtime+Values / Contracts / Values consumers | 17/17, 2/2 and 3/3 passed | ../iiSDKCore/build/gui-package/latest.json |
-| Windows x64 and Linux ARM64 Builder chains | All eight steps passed per platform; test executables and relocated GUI consumers compiled/linked | build/foundation-verification/{windows,linux}/ |
+- Validation: macOS ARM64 Builder chain; Result: All eight Core/GUI/HelloGUI configure/build/install steps passed; Evidence: build/foundation-verification/macos/report.json
+- Validation: macOS native host suite; Result: 19/19 passed, including four Core integration cases; Evidence: macOS run host-tests.xml
+- Validation: HelloGUI with Operation, TaskScope and FrameLoop; Result: 1/1 passed, actual Metal capture and normal close; Evidence: macOS run hello-gui-tests.xml
+- Validation: Relocated GUI package consumer; Result: 1/1 executed successfully; background=42, GPU capture, Core frames and scoped timer; Evidence: macOS run installed-consumer/tests.xml
+- Validation: ASan + UBSan across Core and iiGUI; Result: 19/19 GUI checks passed; both libraries instrumented; Evidence: build/core-foundation-asan/sanitizer-tests.xml
+- Validation: Core Debug / ASan+UBSan / selected TSan; Result: 40/40, 40/40 and 5/5 passed; Evidence: ../iiSDKCore/build/gui-foundation*/
+- Validation: Copied relocated Core Runtime+Values / Contracts / Values consumers; Result: 17/17, 2/2 and 3/3 passed; Evidence: ../iiSDKCore/build/gui-package/latest.json
+- Validation: Windows x64 and Linux ARM64 Builder chains; Result: All eight steps passed per platform; test executables and relocated GUI consumers compiled/linked; Evidence: build/foundation-verification/{windows,linux}/
 
 The new pipe tests use a startup acknowledgement and release after I/O admission
 so loader startup cannot masquerade as readiness latency. Once released, the

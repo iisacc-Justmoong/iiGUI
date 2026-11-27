@@ -92,7 +92,7 @@ class BasicNativeDropdownButton final {
     [[nodiscard]] static ii::core::Result<std::shared_ptr<const ii::gui::WidgetDrawing>>
     paint(const Snapshot& snapshot,const ii::gui::WidgetPaintState& input){
         try{
-            const auto& c=snapshot->view.configuration();const auto visual=snapshot->view.visual({input.enabled,input.hovered,input.pressed,input.focused});
+            const auto& c=snapshot->view.configuration();const auto visual=snapshot->view.visual({input.enabled,input.hovered,input.pressed,(input.focused&&input.focus_visible)});
             double text_width=0,text_height=0;
             if(!c.icon_mode&&!c.text.empty()){
                 auto measured=ii::gui::measure_text_layout({.text=c.text,.font_size=float(c.font_size),.font_weight=c.font_weight,

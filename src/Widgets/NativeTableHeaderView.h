@@ -164,7 +164,7 @@ class BasicNativeTableHeader final {
                     .clip=ii::gui::Rect{float(left),0,float(right-left),float((std::min)(c.row_height,view.size.height))}});
                 const auto edge=span.offset+span.extent-1;
                 if(edge>=0&&edge<view.size.width&&view.size.height>0)drawing->panels.push_back({{float(edge),0,1,float(view.size.height)},divider,divider});
-                if(view.focused&&c.interactive&&c.enabled&&state->focused==column.key&&right-left>=2&&c.row_height>=2){
+                if((view.focused&&view.focus_visible)&&c.interactive&&c.enabled&&state->focused==column.key&&right-left>=2&&c.row_height>=2){
                     const auto focus=ii::gui::srgb_to_linear(c.palette.current);drawing->panels.push_back({{float(left),0,float(right-left),float((std::min)(c.row_height,view.size.height))},focus,focus,0,1});
                 }
             }

@@ -246,7 +246,7 @@ class BasicNativeCodeEditor final {
             if (width <= 0 || height <= 0) return std::shared_ptr<const ii::gui::WidgetDrawing>(std::move(drawing));
             const auto fill = color(view.hovered ? a.palette.hover : a.palette.background,view.enabled);
             drawing->panels.push_back({{0,0,width,height},fill,fill,float((std::min)({a.corner_radius,double(width)/2,double(height)/2}))});
-            if (view.focused) { const auto edge = color(a.palette.focus,view.enabled); drawing->panels.push_back({{0,0,width,height},edge,edge,
+            if (view.focused&&view.focus_visible) { const auto edge = color(a.palette.focus,view.enabled); drawing->panels.push_back({{0,0,width,height},edge,edge,
                 float((std::min)({a.corner_radius,double(width)/2,double(height)/2})),1}); }
             const auto bounds = area(*state); if (bounds.width <= 0 || bounds.height <= 0)
                 return std::shared_ptr<const ii::gui::WidgetDrawing>(std::move(drawing));

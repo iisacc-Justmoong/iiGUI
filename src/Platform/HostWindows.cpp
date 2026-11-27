@@ -846,6 +846,10 @@ core::Result<void> Host::external_parent_resized(){
     try{impl_->synchronize_external_parent();return {};}
     catch(...){return core::fail(core::ErrorCode::failed,"Cannot update external parent geometry",std::current_exception());}
 }
+core::Result<void*> Host::clipboard_endpoint(){
+    if(auto ready=impl_->ready();!ready)return std::unexpected(ready.error());
+    return static_cast<void*>(impl_->window);
+}
 core::Result<void> Host::show(Host& parent,HostCallbacks callbacks){
     if(!is_ui_thread()||!parent.is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Native windows require the UI owner thread");
     if(this==&parent||impl_->application_driver)return core::fail(core::ErrorCode::invalid_argument,"A secondary window cannot be an application driver");

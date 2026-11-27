@@ -16,14 +16,15 @@ struct AndroidImeBridgeState final {
     AndroidImeHost host;
     AndroidImeProtocol protocol;
     AndroidImeDispatcher dispatch;
+    std::shared_ptr<void> parent;
     jlong token=0;
     jclass java_class=nullptr;
     jmethodID update=nullptr,detach=nullptr;
     bool closed=false,updating=false,dirty=false,region_request=false;
     std::optional<AndroidImePublication> published;
     std::optional<TextInputRevision> published_revision;
-    AndroidImeBridgeState(AndroidImeHost value,std::function<bool(runtime::Task)> post)
-        :host(std::move(value)),dispatch(std::move(post)){}
+    AndroidImeBridgeState(AndroidImeHost value,std::function<bool(runtime::Task)> post,std::shared_ptr<void> native_parent)
+        :host(std::move(value)),dispatch(std::move(post)),parent(std::move(native_parent)){}
 };
 namespace {
 std::mutex registry_mutex;
@@ -104,6 +105,7 @@ void register_bridge(const std::shared_ptr<AndroidImeBridgeState>& state){
     };
     if(jni.env->RegisterNatives(local,methods,2)!=JNI_OK){jni.check();throw std::runtime_error("Android IME native methods could not be registered");}
     auto attach=jni.static_method(local,"attach","(Landroid/app/Activity;J)V");
+    auto attach_to_parent=jni.static_method(local,"attachToParent","(Landroid/app/Activity;JLandroid/view/ViewGroup;)V");
     state->update=jni.static_method(local,"update","(Landroid/app/Activity;JJIIIIIIZ)V");
     state->detach=jni.static_method(local,"detach","(Landroid/app/Activity;J)V");
     state->java_class=static_cast<jclass>(jni.env->NewGlobalRef(local));jni.check();
@@ -111,7 +113,10 @@ void register_bridge(const std::shared_ptr<AndroidImeBridgeState>& state){
     const auto token=allocate_token();
     state->token=jlong(token);
     {std::lock_guard lock(registry_mutex);registry.emplace(state->token,state);}
-    jni.env->CallStaticVoidMethod(state->java_class,attach,jni.activity,state->token);jni.check();
+    if(state->parent)jni.env->CallStaticVoidMethod(state->java_class,attach_to_parent,jni.activity,state->token,
+                                                   static_cast<jobject>(state->parent.get()));
+    else jni.env->CallStaticVoidMethod(state->java_class,attach,jni.activity,state->token);
+    jni.check();
 }
 
 AndroidImePublication publication(const core::Result<AndroidImeState>& current){
@@ -128,8 +133,9 @@ AndroidImePublication publication(const core::Result<AndroidImeState>& current){
 }
 }
 
-std::unique_ptr<AndroidIme> AndroidIme::create(AndroidImeHost host,std::function<bool(runtime::Task)> post){
-    auto state=std::make_shared<AndroidImeBridgeState>(std::move(host),std::move(post));
+std::unique_ptr<AndroidIme> AndroidIme::create(AndroidImeHost host,std::function<bool(runtime::Task)> post,
+                                                std::shared_ptr<void> parent){
+    auto state=std::make_shared<AndroidImeBridgeState>(std::move(host),std::move(post),std::move(parent));
     auto result=std::unique_ptr<AndroidIme>(new AndroidIme(state));
     try{register_bridge(state);}catch(...){
         result->close();

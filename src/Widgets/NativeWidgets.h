@@ -133,6 +133,9 @@ struct WidgetPaintState final {
     std::string font_family;
     // The host may provide design-system role metrics to custom drawing.
     std::optional<std::array<TextRoleStyle,8>> text_styles;
+    // The logical focus flag remains available for caret and selection rendering.
+    // Focus decoration is permitted only when this keyboard-origin flag is true.
+    bool focus_visible=false;
     friend bool operator==(const WidgetPaintState&,const WidgetPaintState&)=default;
 };
 // Pure, owner-thread paint provider. UI queries/mutations during it are rejected.
@@ -321,6 +324,8 @@ struct PopoverOptions final {
     std::optional<bool> dismiss_on_context_request;
     std::optional<PopoverAdaptiveLayout> adaptive_layout;
     double inner_highlight_opacity=0,inner_highlight_offset_y=1;
+    // Participate in the window's single active menu chain; ordinary popovers remain independent.
+    bool menu_exclusive=false;
 };
 struct PopoverEvents final {runtime::Task opened,closed,canceled;};
 // Called on the widget owner thread while producing a popup material. The

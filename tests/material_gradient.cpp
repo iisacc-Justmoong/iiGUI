@@ -10,12 +10,17 @@ struct Color{double red=.2,green=.4,blue=.8,alpha=1;};
 struct Weights{double primary=.4,edge=.1,alpha=.5;};
 struct Material {
     Color color;std::uint64_t revision=0;mutable std::size_t weights_calls=0,alpha_calls=0;
+    std::array<double,3> edge{1,.276,.276};
     struct Style{double intense_opacity=1,faint_opacity=1;};
     Style resolved()const{return {};};Color displayed_primary()const{return color;}
     double gradient_alpha(double,double,double,double)const{++alpha_calls;return .5;}
     Weights gradient_weights(double,double,double,double)const{++weights_calls;return {};}
 };
 struct Policy{using Material=::Material;inline static constexpr std::array<double,3> edge_rgb{.1,.5,1};
+    static std::uint64_t geometry_revision(const Material& value){return value.revision;}};
+// An injected policy can choose an edge for each material independently.
+struct DynamicPolicy{using Material=::Material;
+    static std::array<double,3> edge_color(const Material& value){return value.edge;}
     static std::uint64_t geometry_revision(const Material& value){return value.revision;}};
 }
 int main(){
@@ -30,6 +35,22 @@ int main(){
     require(revised!=second&&material.weights_calls>calls,"Changed gradient source reused stale geometry");
     auto padded=take(cache.render_colored(material,20,10,2,2,1));require(padded&&padded->width()==48&&padded->height()==24,"Padded scale changed");
     require(!cache.render(material,20,10,0)&&!cache.render_colored(material,20,10,1,-1,0),"Invalid raster input accepted");
+    Material themed;themed.color={.9,.3,.3,1};
+    ii::gui::BasicMaterialGradient<DynamicPolicy> themedCache;
+    const auto red=take(themedCache.render_colored(themed,20,10,1));
+    const auto rgba=red->rgba();
+    require(rgba[0]>rgba[1]&&std::abs(int(rgba[1])-int(rgba[2]))<=1,
+            "Dynamic red material retained a blue edge");
+    const auto geometryCalls=themed.weights_calls;
+    themed.edge={.2,.7,.3};
+    const auto changedEdge=take(themedCache.render_colored(themed,20,10,1));
+    require(changedEdge!=red&&changedEdge->rgba()[1]>rgba[1]&&themed.weights_calls==geometryCalls,
+            "Changing only the edge color did not recolor while reusing geometry");
+    themed.edge[0]=-1;
+    require(!themedCache.render_colored(themed,20,10,1),"Invalid dynamic edge color was accepted");
+    themed.edge={.2,.7,.3};
+    require(take(themedCache.render_colored(themed,20,10,1))==changedEdge,
+            "An invalid edge color discarded the last valid cache");
     material.color.alpha=0;require(!take(cache.render_colored(material,20,10,1)),"Transparent accent produced image");
     require(ii::gui::BasicMaterialGradient<Policy>::blur_padding(100,50,0)==std::pair{0.,0.},"Blur padding changed");
 }

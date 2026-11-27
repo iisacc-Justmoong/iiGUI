@@ -12,90 +12,89 @@
 
 Markdown is the maintained human source. Agent JSON is a structured, source-traceable projection.
 
-| Document | Agent JSON |
-| --- | --- |
-| [`AGENT.md`](../AGENT.md) | [JSON](entrypoints/AGENT.agent.json) |
-| [`README.md`](../README.md) | [JSON](entrypoints/README.agent.json) |
-| [`docs/AOTDesktop.md`](AOTDesktop.md) | [JSON](AOTDesktop.agent.json) |
-| [`docs/AccessibilitySemantics.md`](AccessibilitySemantics.md) | [JSON](AccessibilitySemantics.agent.json) |
-| [`docs/ActionSurfaces.md`](ActionSurfaces.md) | [JSON](ActionSurfaces.agent.json) |
-| [`docs/AndroidHello.md`](AndroidHello.md) | [JSON](AndroidHello.agent.json) |
-| [`docs/AndroidIME.md`](AndroidIME.md) | [JSON](AndroidIME.agent.json) |
-| [`docs/AndroidKeyboard.md`](AndroidKeyboard.md) | [JSON](AndroidKeyboard.agent.json) |
-| [`docs/Architecture.md`](Architecture.md) | [JSON](Architecture.agent.json) |
-| [`docs/BackdropMaterials.md`](BackdropMaterials.md) | [JSON](BackdropMaterials.agent.json) |
-| [`docs/Bindings.md`](Bindings.md) | [JSON](Bindings.agent.json) |
-| [`docs/BuildLayout.md`](BuildLayout.md) | [JSON](BuildLayout.agent.json) |
-| [`docs/CallableFields.md`](CallableFields.md) | [JSON](CallableFields.agent.json) |
-| [`docs/CellEditors.md`](CellEditors.md) | [JSON](CellEditors.agent.json) |
-| [`docs/ClipboardCapacity.md`](ClipboardCapacity.md) | [JSON](ClipboardCapacity.agent.json) |
-| [`docs/Colors.md`](Colors.md) | [JSON](Colors.agent.json) |
-| [`docs/Composition.md`](Composition.md) | [JSON](Composition.agent.json) |
-| [`docs/ContainerLayout.md`](ContainerLayout.md) | [JSON](ContainerLayout.agent.json) |
-| [`docs/ContentHosts.md`](ContentHosts.md) | [JSON](ContentHosts.agent.json) |
-| [`docs/CoreApplication.md`](CoreApplication.md) | [JSON](CoreApplication.agent.json) |
-| [`docs/CustomWindowChrome.md`](CustomWindowChrome.md) | [JSON](CustomWindowChrome.agent.json) |
-| [`docs/DialogLayout.md`](DialogLayout.md) | [JSON](DialogLayout.agent.json) |
-| [`docs/DisplayFrames.md`](DisplayFrames.md) | [JSON](DisplayFrames.agent.json) |
-| [`docs/DynamicLinking.md`](DynamicLinking.md) | [JSON](DynamicLinking.agent.json) |
-| [`docs/EditorColorSwatch.md`](EditorColorSwatch.md) | [JSON](EditorColorSwatch.agent.json) |
-| [`docs/EditorViewports.md`](EditorViewports.md) | [JSON](EditorViewports.agent.json) |
-| [`docs/ExternalPainter.md`](ExternalPainter.md) | [JSON](ExternalPainter.agent.json) |
-| [`docs/FactoryCaptures.md`](FactoryCaptures.md) | [JSON](FactoryCaptures.agent.json) |
-| [`docs/Fonts.md`](Fonts.md) | [JSON](Fonts.agent.json) |
-| [`docs/FrameworkBoundary.md`](FrameworkBoundary.md) | [JSON](FrameworkBoundary.agent.json) |
-| [`docs/GpuSceneComposition.md`](GpuSceneComposition.md) | [JSON](GpuSceneComposition.agent.json) |
-| [`docs/Graphics.md`](Graphics.md) | [JSON](Graphics.agent.json) |
-| [`docs/HostPlatforms.md`](HostPlatforms.md) | [JSON](HostPlatforms.agent.json) |
-| [`docs/IPADOS.md`](IPADOS.md) | [JSON](IPADOS.agent.json) |
-| [`docs/ImageBudgets.md`](ImageBudgets.md) | [JSON](ImageBudgets.agent.json) |
-| [`docs/ImageComposition.md`](ImageComposition.md) | [JSON](ImageComposition.agent.json) |
-| [`docs/Images.md`](Images.md) | [JSON](Images.agent.json) |
-| [`docs/IncrementalWidgetUpdates.md`](IncrementalWidgetUpdates.md) | [JSON](IncrementalWidgetUpdates.agent.json) |
-| [`docs/InferredValues.md`](InferredValues.md) | [JSON](InferredValues.agent.json) |
-| [`docs/KeyedContent.md`](KeyedContent.md) | [JSON](KeyedContent.agent.json) |
-| [`docs/LVUI.md`](LVUI.md) | [JSON](LVUI.agent.json) |
-| [`docs/MaterialInputs.md`](MaterialInputs.md) | [JSON](MaterialInputs.agent.json) |
-| [`docs/Menus.md`](Menus.md) | [JSON](Menus.agent.json) |
-| [`docs/MethodQueries.md`](MethodQueries.md) | [JSON](MethodQueries.agent.json) |
-| [`docs/NativeMotion.md`](NativeMotion.md) | [JSON](NativeMotion.agent.json) |
-| [`docs/NativeView.md`](NativeView.md) | [JSON](NativeView.agent.json) |
-| [`docs/NativeWidgets.md`](NativeWidgets.md) | [JSON](NativeWidgets.agent.json) |
-| [`docs/ObjectInputs.md`](ObjectInputs.md) | [JSON](ObjectInputs.agent.json) |
-| [`docs/Popovers.md`](Popovers.md) | [JSON](Popovers.agent.json) |
-| [`docs/PopupContent.md`](PopupContent.md) | [JSON](PopupContent.agent.json) |
-| [`docs/PopupMotionChannels.md`](PopupMotionChannels.md) | [JSON](PopupMotionChannels.agent.json) |
-| [`docs/Presentation.md`](Presentation.md) | [JSON](Presentation.agent.json) |
-| [`docs/QtGuiComparison.md`](QtGuiComparison.md) | [JSON](QtGuiComparison.agent.json) |
-| [`docs/Renderers.md`](Renderers.md) | [JSON](Renderers.agent.json) |
-| [`docs/RetainedPopupEffects.md`](RetainedPopupEffects.md) | [JSON](RetainedPopupEffects.agent.json) |
-| [`docs/Retirement.md`](Retirement.md) | [JSON](Retirement.agent.json) |
-| [`docs/RevealLocalRect.md`](RevealLocalRect.md) | [JSON](RevealLocalRect.agent.json) |
-| [`docs/ScrollViews.md`](ScrollViews.md) | [JSON](ScrollViews.agent.json) |
-| [`docs/SelfRenderedWidgets.md`](SelfRenderedWidgets.md) | [JSON](SelfRenderedWidgets.agent.json) |
-| [`docs/Shadows.md`](Shadows.md) | [JSON](Shadows.agent.json) |
-| [`docs/SourceLayout.md`](SourceLayout.md) | [JSON](SourceLayout.agent.json) |
-| [`docs/StackLayout.md`](StackLayout.md) | [JSON](StackLayout.agent.json) |
-| [`docs/SubtreeScenes.md`](SubtreeScenes.md) | [JSON](SubtreeScenes.agent.json) |
-| [`docs/TextBoundary.md`](TextBoundary.md) | [JSON](TextBoundary.agent.json) |
-| [`docs/TextInputProvider.md`](TextInputProvider.md) | [JSON](TextInputProvider.agent.json) |
-| [`docs/TextLine.md`](TextLine.md) | [JSON](TextLine.agent.json) |
-| [`docs/TextRasterCache.md`](TextRasterCache.md) | [JSON](TextRasterCache.agent.json) |
-| [`docs/TextWrapFallback.md`](TextWrapFallback.md) | [JSON](TextWrapFallback.agent.json) |
-| [`docs/Usage.md`](Usage.md) | [JSON](Usage.agent.json) |
-| [`docs/Verification.md`](Verification.md) | [JSON](Verification.agent.json) |
-| [`docs/VirtualViewports.md`](VirtualViewports.md) | [JSON](VirtualViewports.agent.json) |
-| [`docs/WidgetInteraction.md`](WidgetInteraction.md) | [JSON](WidgetInteraction.agent.json) |
-| [`docs/WidgetOpacity.md`](WidgetOpacity.md) | [JSON](WidgetOpacity.agent.json) |
-| [`docs/WindowProperties.md`](WindowProperties.md) | [JSON](WindowProperties.agent.json) |
-| [`docs/WindowsBuildAndRun.md`](WindowsBuildAndRun.md) | [JSON](WindowsBuildAndRun.agent.json) |
-| [`docs/WindowsRegression.md`](WindowsRegression.md) | [JSON](WindowsRegression.agent.json) |
-| [`docs/desktop.md`](desktop.md) | [JSON](desktop.agent.json) |
-| [`docs/documentation-structure.md`](documentation-structure.md) | [JSON](documentation-structure.agent.json) |
-| [`docs/editor-input.md`](editor-input.md) | [JSON](editor-input.agent.json) |
-| [`docs/gpu-materials.md`](gpu-materials.md) | [JSON](gpu-materials.agent.json) |
-| [`docs/native-platforms.md`](native-platforms.md) | [JSON](native-platforms.agent.json) |
-| [`docs/secure-input.md`](secure-input.md) | [JSON](secure-input.agent.json) |
-| [`docs/text-raster.md`](text-raster.md) | [JSON](text-raster.agent.json) |
-| [`example/README.md`](../example/README.md) | [JSON](mirrors/example/README.agent.json) |
+- Document: [`AGENT.md`](../AGENT.md); Agent JSON: [JSON](Entrypoints/AGENT.agent.json)
+- Document: [`README.md`](../README.md); Agent JSON: [JSON](Entrypoints/README.agent.json)
+- Document: [`docs/AOTDesktop.md`](AOTDesktop.md); Agent JSON: [JSON](AOTDesktop.agent.json)
+- Document: [`docs/AccessibilitySemantics.md`](AccessibilitySemantics.md); Agent JSON: [JSON](AccessibilitySemantics.agent.json)
+- Document: [`docs/ActionSurfaces.md`](ActionSurfaces.md); Agent JSON: [JSON](ActionSurfaces.agent.json)
+- Document: [`docs/AndroidHello.md`](AndroidHello.md); Agent JSON: [JSON](AndroidHello.agent.json)
+- Document: [`docs/AndroidIME.md`](AndroidIME.md); Agent JSON: [JSON](AndroidIME.agent.json)
+- Document: [`docs/AndroidKeyboard.md`](AndroidKeyboard.md); Agent JSON: [JSON](AndroidKeyboard.agent.json)
+- Document: [`docs/Architecture.md`](Architecture.md); Agent JSON: [JSON](Architecture.agent.json)
+- Document: [`docs/BackdropMaterials.md`](BackdropMaterials.md); Agent JSON: [JSON](BackdropMaterials.agent.json)
+- Document: [`docs/Bindings.md`](Bindings.md); Agent JSON: [JSON](Bindings.agent.json)
+- Document: [`docs/BuildLayout.md`](BuildLayout.md); Agent JSON: [JSON](BuildLayout.agent.json)
+- Document: [`docs/CallableFields.md`](CallableFields.md); Agent JSON: [JSON](CallableFields.agent.json)
+- Document: [`docs/CellEditors.md`](CellEditors.md); Agent JSON: [JSON](CellEditors.agent.json)
+- Document: [`docs/ClipboardCapacity.md`](ClipboardCapacity.md); Agent JSON: [JSON](ClipboardCapacity.agent.json)
+- Document: [`docs/Colors.md`](Colors.md); Agent JSON: [JSON](Colors.agent.json)
+- Document: [`docs/Composition.md`](Composition.md); Agent JSON: [JSON](Composition.agent.json)
+- Document: [`docs/ContainerLayout.md`](ContainerLayout.md); Agent JSON: [JSON](ContainerLayout.agent.json)
+- Document: [`docs/ContentHosts.md`](ContentHosts.md); Agent JSON: [JSON](ContentHosts.agent.json)
+- Document: [`docs/CoreApplication.md`](CoreApplication.md); Agent JSON: [JSON](CoreApplication.agent.json)
+- Document: [`docs/CustomWindowChrome.md`](CustomWindowChrome.md); Agent JSON: [JSON](CustomWindowChrome.agent.json)
+- Document: [`docs/DialogLayout.md`](DialogLayout.md); Agent JSON: [JSON](DialogLayout.agent.json)
+- Document: [`docs/DisplayFrames.md`](DisplayFrames.md); Agent JSON: [JSON](DisplayFrames.agent.json)
+- Document: [`docs/DynamicLinking.md`](DynamicLinking.md); Agent JSON: [JSON](DynamicLinking.agent.json)
+- Document: [`docs/EditTargetsAndMobileHosts.md`](EditTargetsAndMobileHosts.md); Agent JSON: [JSON](EditTargetsAndMobileHosts.agent.json)
+- Document: [`docs/EditorColorSwatch.md`](EditorColorSwatch.md); Agent JSON: [JSON](EditorColorSwatch.agent.json)
+- Document: [`docs/EditorViewports.md`](EditorViewports.md); Agent JSON: [JSON](EditorViewports.agent.json)
+- Document: [`docs/ExternalPainter.md`](ExternalPainter.md); Agent JSON: [JSON](ExternalPainter.agent.json)
+- Document: [`docs/FactoryCaptures.md`](FactoryCaptures.md); Agent JSON: [JSON](FactoryCaptures.agent.json)
+- Document: [`docs/Fonts.md`](Fonts.md); Agent JSON: [JSON](Fonts.agent.json)
+- Document: [`docs/FrameworkBoundary.md`](FrameworkBoundary.md); Agent JSON: [JSON](FrameworkBoundary.agent.json)
+- Document: [`docs/GpuSceneComposition.md`](GpuSceneComposition.md); Agent JSON: [JSON](GpuSceneComposition.agent.json)
+- Document: [`docs/Graphics.md`](Graphics.md); Agent JSON: [JSON](Graphics.agent.json)
+- Document: [`docs/HostPlatforms.md`](HostPlatforms.md); Agent JSON: [JSON](HostPlatforms.agent.json)
+- Document: [`docs/IPADOS.md`](IPADOS.md); Agent JSON: [JSON](IPADOS.agent.json)
+- Document: [`docs/ImageBudgets.md`](ImageBudgets.md); Agent JSON: [JSON](ImageBudgets.agent.json)
+- Document: [`docs/ImageComposition.md`](ImageComposition.md); Agent JSON: [JSON](ImageComposition.agent.json)
+- Document: [`docs/Images.md`](Images.md); Agent JSON: [JSON](Images.agent.json)
+- Document: [`docs/IncrementalWidgetUpdates.md`](IncrementalWidgetUpdates.md); Agent JSON: [JSON](IncrementalWidgetUpdates.agent.json)
+- Document: [`docs/InferredValues.md`](InferredValues.md); Agent JSON: [JSON](InferredValues.agent.json)
+- Document: [`docs/KeyedContent.md`](KeyedContent.md); Agent JSON: [JSON](KeyedContent.agent.json)
+- Document: [`docs/LVUI.md`](LVUI.md); Agent JSON: [JSON](LVUI.agent.json)
+- Document: [`docs/MaterialInputs.md`](MaterialInputs.md); Agent JSON: [JSON](MaterialInputs.agent.json)
+- Document: [`docs/Menus.md`](Menus.md); Agent JSON: [JSON](Menus.agent.json)
+- Document: [`docs/MethodQueries.md`](MethodQueries.md); Agent JSON: [JSON](MethodQueries.agent.json)
+- Document: [`docs/NativeMotion.md`](NativeMotion.md); Agent JSON: [JSON](NativeMotion.agent.json)
+- Document: [`docs/NativeView.md`](NativeView.md); Agent JSON: [JSON](NativeView.agent.json)
+- Document: [`docs/NativeWidgets.md`](NativeWidgets.md); Agent JSON: [JSON](NativeWidgets.agent.json)
+- Document: [`docs/ObjectInputs.md`](ObjectInputs.md); Agent JSON: [JSON](ObjectInputs.agent.json)
+- Document: [`docs/Popovers.md`](Popovers.md); Agent JSON: [JSON](Popovers.agent.json)
+- Document: [`docs/PopupContent.md`](PopupContent.md); Agent JSON: [JSON](PopupContent.agent.json)
+- Document: [`docs/PopupMotionChannels.md`](PopupMotionChannels.md); Agent JSON: [JSON](PopupMotionChannels.agent.json)
+- Document: [`docs/Presentation.md`](Presentation.md); Agent JSON: [JSON](Presentation.agent.json)
+- Document: [`docs/QtGuiComparison.md`](QtGuiComparison.md); Agent JSON: [JSON](QtGuiComparison.agent.json)
+- Document: [`docs/Renderers.md`](Renderers.md); Agent JSON: [JSON](Renderers.agent.json)
+- Document: [`docs/RetainedPopupEffects.md`](RetainedPopupEffects.md); Agent JSON: [JSON](RetainedPopupEffects.agent.json)
+- Document: [`docs/Retirement.md`](Retirement.md); Agent JSON: [JSON](Retirement.agent.json)
+- Document: [`docs/RevealLocalRect.md`](RevealLocalRect.md); Agent JSON: [JSON](RevealLocalRect.agent.json)
+- Document: [`docs/ScrollViews.md`](ScrollViews.md); Agent JSON: [JSON](ScrollViews.agent.json)
+- Document: [`docs/SelfRenderedWidgets.md`](SelfRenderedWidgets.md); Agent JSON: [JSON](SelfRenderedWidgets.agent.json)
+- Document: [`docs/Shadows.md`](Shadows.md); Agent JSON: [JSON](Shadows.agent.json)
+- Document: [`docs/SourceLayout.md`](SourceLayout.md); Agent JSON: [JSON](SourceLayout.agent.json)
+- Document: [`docs/StackLayout.md`](StackLayout.md); Agent JSON: [JSON](StackLayout.agent.json)
+- Document: [`docs/SubtreeScenes.md`](SubtreeScenes.md); Agent JSON: [JSON](SubtreeScenes.agent.json)
+- Document: [`docs/TextBoundary.md`](TextBoundary.md); Agent JSON: [JSON](TextBoundary.agent.json)
+- Document: [`docs/TextInputProvider.md`](TextInputProvider.md); Agent JSON: [JSON](TextInputProvider.agent.json)
+- Document: [`docs/TextLine.md`](TextLine.md); Agent JSON: [JSON](TextLine.agent.json)
+- Document: [`docs/TextRasterCache.md`](TextRasterCache.md); Agent JSON: [JSON](TextRasterCache.agent.json)
+- Document: [`docs/TextWrapFallback.md`](TextWrapFallback.md); Agent JSON: [JSON](TextWrapFallback.agent.json)
+- Document: [`docs/Usage.md`](Usage.md); Agent JSON: [JSON](Usage.agent.json)
+- Document: [`docs/Verification.md`](Verification.md); Agent JSON: [JSON](Verification.agent.json)
+- Document: [`docs/VirtualViewports.md`](VirtualViewports.md); Agent JSON: [JSON](VirtualViewports.agent.json)
+- Document: [`docs/WidgetInteraction.md`](WidgetInteraction.md); Agent JSON: [JSON](WidgetInteraction.agent.json)
+- Document: [`docs/WidgetOpacity.md`](WidgetOpacity.md); Agent JSON: [JSON](WidgetOpacity.agent.json)
+- Document: [`docs/WindowProperties.md`](WindowProperties.md); Agent JSON: [JSON](WindowProperties.agent.json)
+- Document: [`docs/WindowsBuildAndRun.md`](WindowsBuildAndRun.md); Agent JSON: [JSON](WindowsBuildAndRun.agent.json)
+- Document: [`docs/WindowsRegression.md`](WindowsRegression.md); Agent JSON: [JSON](WindowsRegression.agent.json)
+- Document: [`docs/desktop.md`](desktop.md); Agent JSON: [JSON](desktop.agent.json)
+- Document: [`docs/documentation-structure.md`](documentation-structure.md); Agent JSON: [JSON](documentation-structure.agent.json)
+- Document: [`docs/editor-input.md`](editor-input.md); Agent JSON: [JSON](editor-input.agent.json)
+- Document: [`docs/gpu-materials.md`](gpu-materials.md); Agent JSON: [JSON](gpu-materials.agent.json)
+- Document: [`docs/native-platforms.md`](native-platforms.md); Agent JSON: [JSON](native-platforms.agent.json)
+- Document: [`docs/secure-input.md`](secure-input.md); Agent JSON: [JSON](secure-input.agent.json)
+- Document: [`docs/text-raster.md`](text-raster.md); Agent JSON: [JSON](text-raster.agent.json)
+- Document: [`example/README.md`](../example/README.md); Agent JSON: [JSON](Mirrors/Example/README.agent.json)
 <!-- workspace-docs:document-map:end -->

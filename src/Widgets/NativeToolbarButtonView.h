@@ -98,7 +98,7 @@ class BasicNativeToolbarButton final {
     [[nodiscard]] static ii::core::Result<std::shared_ptr<const ii::gui::WidgetDrawing>> paint(
             const std::shared_ptr<const Prepared>& value, const ii::gui::WidgetPaintState& state) {
         const auto& c = value->configuration;
-        const auto visual = ToolbarButton::visual(c, {state.enabled, state.hovered, state.pressed, state.focused});
+        const auto visual = ToolbarButton::visual(c, {state.enabled, state.hovered, state.pressed, (state.focused&&state.focus_visible)});
         double text_width = 0;
         if (!c.text.empty()) {
             auto measured = ii::gui::measure_text_layout({.text=c.text, .font_size=float(c.font_size), .font_weight=500,

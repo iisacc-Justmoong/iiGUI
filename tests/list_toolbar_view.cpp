@@ -65,9 +65,9 @@ void reentrant_layout(){
     auto source=std::make_shared<Source>();source->image=take(rgba_image(2,2,std::vector<std::uint8_t>(16,255)));
     ListBarInput initial;initial.configuration.icons={"home","","generalchevronRight"};initial.icon_source=source;
     auto newest=initial;newest.configuration.width=120;
-    std::optional<ListToolbarView> toolbar;unsigned until_reentry=0;
+    std::optional<ListToolbarView> toolbar;bool reenter_on_change=false;
     detail::WidgetFrameHooks hooks;hooks.accessibility_changed=[&]{
-        if(until_reentry&&--until_reentry==0)good(toolbar->set_options(newest));
+        if(reenter_on_change){reenter_on_change=false;good(toolbar->set_options(newest));}
     };
     auto tree=std::make_shared<detail::WidgetState>([](ii::runtime::Task task){task();},WidgetAppearance{},hooks);
     auto host=take(tree->content_host({},"reentrant-host",{200,100}));
@@ -75,8 +75,8 @@ void reentrant_layout(){
         auto value=ListToolbarView::create(builder,{},"toolbar",initial);if(!value)return std::unexpected(value.error());toolbar=*value;return {};
     }));
     (void)take(tree->drawing_snapshot({200,100}));
-    auto older=initial;older.configuration.width=20;until_reentry=4;good(toolbar->set_options(older));
-    require(!until_reentry&&take(toolbar->options()).configuration.width==120&&take(take(toolbar->slot(2)).interaction()).visible&&
+    auto older=initial;older.configuration.width=20;reenter_on_change=true;good(toolbar->set_options(older));
+    require(!reenter_on_change&&take(toolbar->options()).configuration.width==120&&take(take(toolbar->slot(2)).interaction()).visible&&
             take(take(toolbar->slot(2)).snapshot()).size.width>0,
             "An older list-toolbar layout overwrote a newer reentrant update");
     tree->close();

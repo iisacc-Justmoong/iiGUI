@@ -56,11 +56,9 @@ attach/signal/detach lifetime. No worker retains a native window or calls its
 GUI APIs. Each bounded dispatch invokes Core poll(PumpBudget); ready work and
 the next Core deadline determine the next wake.
 
-| Backend | Cross-thread wake | Deadline and native dispatch |
-|---|---|---|
-| macOS | Retained CFRunLoopSource and CFRunLoopWakeUp | One-shot CFRunLoopTimer; AppKit dispatch |
-| Windows | Auto-reset event and coalesced private window message | MsgWaitForMultipleObjectsEx for event/input; WM_TIMER killed/rearmed per Core deadline, including native move/size modal loops |
-| Linux | Nonblocking CLOEXEC eventfd; workers never touch Display | poll on the X connection and eventfd with a rounded-up Core deadline; at most 64 native events before another Core turn |
+- Backend: macOS; Cross-thread wake: Retained CFRunLoopSource and CFRunLoopWakeUp; Deadline and native dispatch: One-shot CFRunLoopTimer; AppKit dispatch
+- Backend: Windows; Cross-thread wake: Auto-reset event and coalesced private window message; Deadline and native dispatch: MsgWaitForMultipleObjectsEx for event/input; WM_TIMER killed/rearmed per Core deadline, including native move/size modal loops
+- Backend: Linux; Cross-thread wake: Nonblocking CLOEXEC eventfd; workers never touch Display; Deadline and native dispatch: poll on the X connection and eventfd with a rounded-up Core deadline; at most 64 native events before another Core turn
 
 Windows retires the gate's HWND before native destruction and closes its wake
 event only after the wait loop returns. Linux detaches/closes eventfd under

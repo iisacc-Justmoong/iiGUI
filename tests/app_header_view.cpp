@@ -22,8 +22,12 @@ void retained_actions(){
         if(!child)return std::unexpected(child.error());action=*child;return {};
     }));
     good(header->menu().activate());require(menus==1&&take(action.snapshot()).text=="Export","Header menu or action slot failed");
-    good(header->menu().focus());auto focused=take(tree->drawing_snapshot({640,180}));const auto bounds=take(header->menu().snapshot()).bounds;
+    good(header->menu().focus());auto programmatic=take(tree->drawing_snapshot({640,180}));const auto bounds=take(header->menu().snapshot()).bounds;
     const auto focus_ring=[&](const auto& panels){return std::ranges::any_of(panels,[&](const auto& panel){return panel.bounds==bounds&&panel.stroke_width>0;});};
+    require(!focus_ring(programmatic.panels)&&!std::ranges::any_of(programmatic.overlays,[&](const auto& layer){return focus_ring(layer.panels);}),
+        "Programmatic focus unexpectedly showed a keyboard focus ring");
+    good(tree->input({.kind=ii::gui::WidgetInputKind::key_down,.key=ii::gui::WidgetKey::character,.text="a"}));
+    auto focused=take(tree->drawing_snapshot({640,180}));
     require(focus_ring(focused.panels)||std::ranges::any_of(focused.overlays,[&](const auto& layer){return focus_ring(layer.panels);}),
         "Focused menu lost its visible focus ring");
     const auto expected=[](double c){return float(c<=.04045?c/12.92:std::pow((c+.055)/1.055,2.4));};

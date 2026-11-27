@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/BackdropMaterials.md",
-    "sha256": "7bc6817237981455ccc4722841d5eacbaf344511a3a6860531f35ae81fd7b46d",
-    "bytes": 10234,
-    "line_count": 141,
+    "sha256": "c2440bc46ecd54170e9552166f9b9a88d9c428e04885d5d398a34f881f79706d",
+    "bytes": 10753,
+    "line_count": 146,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -302,21 +302,21 @@
       "id": "b000039",
       "kind": "paragraph",
       "start_line": 127,
-      "end_line": 135,
-      "raw": "`Widget::set_popover_untinted_underlay_with_bounds`는 이미 채색된 sRGB RGBA\n밑그림과 팝오버 로컬 경계를 전달한다. 기존 단색 틴트 공급자는 그대로 유지한다.\n채색된 밑그림은 호스트가 RGB를\n단색으로 바꾸지 않고 흐림 입력에 합성한다. 공급 실패·잘못된 경계·그리기 중\n재진입은 기존 공급자와 같은 방식으로 처리하며, 틴트 방식과 채색된 방식 사이의\n교체나 해제는 팝오버 콘텐츠와 수명을 바꾸지 않는다. 지원 여부는\n`IIGUI_POPOVER_UNTINTED_UNDERLAY_API`로 확인할 수 있으며 새 메서드의 심볼을\n제공하는 라이브러리가 필요하다. 공급자 전환·해제 및 재진입은 헤드리스 장면\n검사로 확인하며 실제 GPU 픽셀 동등성은 별도 검증이 필요하다.\n"
+      "end_line": 140,
+      "raw": "`Widget::set_popover_untinted_underlay_with_bounds`는 이미 채색된 sRGB RGBA\n밑그림과 팝오버 로컬 경계를 전달한다. 기존 단색 틴트 공급자는 그대로 유지한다.\n채색된 밑그림은 호스트가 RGB를\n단색으로 바꾸지 않고 흐림 입력에 합성한다. 공급 실패·잘못된 경계·그리기 중\n재진입은 기존 공급자와 같은 방식으로 처리하며, 틴트 방식과 채색된 방식 사이의\n교체나 해제는 팝오버 콘텐츠와 수명을 바꾸지 않는다. 지원 여부는\n`IIGUI_POPOVER_UNTINTED_UNDERLAY_API`로 확인할 수 있으며 새 메서드의 심볼을\n제공하는 라이브러리가 필요하다. 채색 그라데이션 정책은 재질에 따른 가장자리\n색상을 `edge_color(material)`로 선택적으로 제공할 수 있다. 반환 형식은 0에서 1\n사이의 유한한 RGB 성분을 담은 `std::array<double, 3>`이다. 제공하지 않는 기존\n정책은 고정 `edge_rgb`를 유지한다. 중심색이나 가장자리색이 바뀌면 채색 래스터를\n갱신하되, 도형 기여도가 같으면 기하 캐시는 재사용한다. 지원 여부는\n`IIGUI_MATERIAL_DYNAMIC_EDGE_API`로 확인한다. 공급자 전환·해제 및 재진입은 헤드리스 장면\n검사로 확인하며 실제 GPU 픽셀 동등성은 별도 검증이 필요하다.\n"
     },
     {
       "id": "b000040",
       "kind": "blank",
-      "start_line": 136,
-      "end_line": 136,
+      "start_line": 141,
+      "end_line": 141,
       "raw": "\n"
     },
     {
       "id": "b000041",
       "kind": "paragraph",
-      "start_line": 137,
-      "end_line": 141,
+      "start_line": 142,
+      "end_line": 146,
       "raw": "`tests/backdrop.cpp` contains validation, native blurred-pixel, overlay,\nmasking, tint, reuse, release and Vulkan rendering cases. The rendering cases\nopen native windows and were not run as part of this source and headless audit.\n`tests/alert_primitives.cpp` verifies fixed line metrics, asymmetric layout,\ntransparent outlined button states, event order and Metal/Vulkan stroke pixels.\n"
     }
   ],

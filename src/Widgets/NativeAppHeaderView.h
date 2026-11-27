@@ -120,7 +120,7 @@ public:
                 auto drawing=std::make_shared<ii::gui::WidgetDrawing>();const auto& value=state->view.configuration();
                 auto fill=linear(paint.pressed?value.menu_pressed_background:value.menu_background);
                 if(paint.size.width>0&&paint.size.height>0&&fill.alpha>0)drawing->panels.push_back({{0,0,float(paint.size.width),float(paint.size.height)},fill,fill,float(value.menu_corner_radius)});
-                if(paint.focused&&paint.enabled&&paint.size.width>0&&paint.size.height>0){
+                if((paint.focused&&paint.focus_visible)&&paint.enabled&&paint.size.width>0&&paint.size.height>0){
                     const auto focus=linear(value.menu_focus);const auto stroke=(std::min)({value.focus_ring_width,paint.size.width/2,paint.size.height/2});
                     if(stroke>0)drawing->panels.push_back({{0,0,float(paint.size.width),float(paint.size.height)},focus,focus,float(value.menu_corner_radius),float(stroke)});
                 }

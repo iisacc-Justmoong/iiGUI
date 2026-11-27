@@ -328,7 +328,7 @@ WidgetInput native_input(NSEvent* event,WidgetInputKind kind){
 - (void)mouseExited:(NSEvent*)event { [self pointer:event kind:WidgetInputKind::pointer_leave]; }
 - (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender { (void)sender;return NSDragOperationCopy; }
 - (BOOL)performDragOperation:(id<NSDraggingInfo>)sender {
-    auto content=ii::gui::detail::read_pasteboard((__bridge void*)sender.draggingPasteboard);if(!content)return NO;
+    auto content=ii::gui::detail::read_drop_pasteboard((__bridge void*)sender.draggingPasteboard);if(!content)return NO;
     auto point=[self convertPoint:sender.draggingLocation fromView:nil];auto action=send;
     if(!action)return NO;WidgetInput event{.kind=WidgetInputKind::drop,.x=point.x,.y=point.y};event.content=std::make_shared<ClipboardContent>(std::move(*content));action(std::move(event));return YES;
 }

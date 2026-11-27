@@ -175,7 +175,6 @@ class BasicNativeButton final {
         std::uint64_t motion_revision=0;
         unsigned options_depth=0;
         bool live=false,interaction_seen=false,pointer_departed=false,last_effective_pressed=false;
-        bool pointer_focused=false;
     };
     std::shared_ptr<State> state_;
     explicit BasicNativeButton(std::shared_ptr<State> state):state_(std::move(state)){}
@@ -217,7 +216,7 @@ class BasicNativeButton final {
         const auto& snapshot=owner->prepared;
         const auto& value=snapshot->view.configuration();
         auto visual=snapshot->view.visual({state.enabled,state.hovered,
-            state.pressed&&!owner->pointer_departed,state.focused,state.checked});
+            state.pressed&&!owner->pointer_departed,(state.focused&&state.focus_visible),state.checked});
         // Direct host mutations of checked state do not have an interaction
         // notification. Show the current model color rather than a stale
         // transition; ordinary input and set_options retarget it explicitly.
@@ -242,7 +241,7 @@ class BasicNativeButton final {
                 const auto stroke=(std::min)({value.border_width,geometry->surface.width/2,geometry->surface.height/2});
                 if(color.alpha>0&&stroke>0)drawing->panels.push_back({rect(geometry->surface),color,color,float(geometry->radius),float(stroke)});}
             const auto opacity=owner->live?std::clamp(owner->focus_opacity.value()[0],0.,1.):(visual.focused?1.:0.);
-            if(opacity>0){auto color=linear(visual.focus);color.alpha*=float(opacity);
+            if(visual.focused&&opacity>0){auto color=linear(visual.focus);color.alpha*=float(opacity);
                 // Keep the focus indication outside the hit target, while
                 // leaving ancestor clips and layout geometry unchanged.
                 const auto x=(std::min)(3.,(std::max)(0.,(8192.-geometry->surface.width)/2));
@@ -281,7 +280,7 @@ class BasicNativeButton final {
         if(!state->interaction_seen)return {};
         const auto& previous=state->last_interaction;
         const auto visible=state->prepared->view.visual({previous.enabled,previous.hovered,
-            state->last_effective_pressed,previous.focused,checked});
+            state->last_effective_pressed,(previous.focused&&previous.focus_visible),checked});
         const auto expected=channels(visible.background);
         if(state->background.target()!=expected&&!state->background.reset(expected))
             return ii::core::fail(ii::core::ErrorCode::invalid_argument,"Invalid Button color");
@@ -298,11 +297,7 @@ class BasicNativeButton final {
         if(!interaction.pressed||*origin!=ii::gui::WidgetPressOrigin::pointer)state->pointer_departed=false;
         else if(!interaction.hovered)state->pointer_departed=true;
         const bool effective_pressed=interaction.pressed&&!state->pointer_departed;
-        if(!interaction.focused)state->pointer_focused=false;
-        else if(interaction.pressed&&*origin==ii::gui::WidgetPressOrigin::pointer)state->pointer_focused=true;
-        else if(interaction.pressed&&*origin==ii::gui::WidgetPressOrigin::keyboard)state->pointer_focused=false;
-        const bool focus_visible=interaction.focused&&
-            (state->prepared->view.configuration().pointer_focus_visible||!state->pointer_focused);
+        const bool focus_visible=interaction.focused&&interaction.focus_visible;
         const auto visual=state->prepared->view.visual({interaction.enabled,interaction.hovered,
             effective_pressed,focus_visible,action->checked});
         const auto target=channels(visual.background);

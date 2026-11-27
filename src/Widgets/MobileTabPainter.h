@@ -25,7 +25,7 @@ template<class Policy> struct BasicMobileTabPainter final {
             const auto surface=linear(Colors::panel_surface_input_hover);
             result->panels.push_back({{0,0,float(input.size.width),float(input.size.height)},surface,surface,float(radius)});
         }
-        if(input.focused&&item.enabled&&enabled&&input.size.width>0&&input.size.height>0){
+        if(input.focused&&input.focus_visible&&item.enabled&&enabled&&input.size.width>0&&input.size.height>0){
             const auto ink=linear(focus);
             result->panels.push_back({{0,0,float(input.size.width),float(input.size.height)},ink,ink,float(radius),
                 float((std::min)({Tokens::border_width,input.size.width/2,input.size.height/2}))});

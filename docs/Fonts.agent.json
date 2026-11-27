@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/Fonts.md",
-    "sha256": "fda467b2c9ea93486ac2e584143ec90312aab5cc76a3666b50035cb1b19c59ed",
-    "bytes": 10637,
-    "line_count": 102,
+    "sha256": "1062939b0a2c988023207e69f34cd025fcfb44c2b84d9221c0642c963efb77b2",
+    "bytes": 10744,
+    "line_count": 100,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -240,119 +240,120 @@
     },
     {
       "id": "b000031",
-      "kind": "table",
       "start_line": 70,
-      "end_line": 76,
-      "raw": "| 플랫폼 | 조회·등록 경로 |\n|---|---|\n| macOS·iOS | CoreText 가족 목록과 프로세스 범위 글꼴 등록 |\n| Windows 10+ | DirectWrite 시스템·번들 font set을 결합한 공통 collection |\n| Linux | Fontconfig 애플리케이션 글꼴 등록과 Pango font map 갱신 |\n| Android | API 29+ native matcher 또는 구형 시스템 설정에서 기본 가족 식별, 시스템 SFNT 메타데이터 및 APK 자산 |\n| Web | 번들 글꼴의 각 굵기를 FontFace로 등록하고 Canvas 글꼴 선택에 사용 |\n",
-      "columns": [
-        "플랫폼",
-        "조회·등록 경로"
-      ],
-      "rows": [
-        [
-          "macOS·iOS",
-          "CoreText 가족 목록과 프로세스 범위 글꼴 등록"
-        ],
-        [
-          "Windows 10+",
-          "DirectWrite 시스템·번들 font set을 결합한 공통 collection"
-        ],
-        [
-          "Linux",
-          "Fontconfig 애플리케이션 글꼴 등록과 Pango font map 갱신"
-        ],
-        [
-          "Android",
-          "API 29+ native matcher 또는 구형 시스템 설정에서 기본 가족 식별, 시스템 SFNT 메타데이터 및 APK 자산"
-        ],
-        [
-          "Web",
-          "번들 글꼴의 각 굵기를 FontFace로 등록하고 Canvas 글꼴 선택에 사용"
-        ]
+      "end_line": 74,
+      "raw": "- 플랫폼: macOS·iOS; 조회·등록 경로: CoreText 가족 목록과 프로세스 범위 글꼴 등록\n- 플랫폼: Windows 10+; 조회·등록 경로: DirectWrite 시스템·번들 font set을 결합한 공통 collection\n- 플랫폼: Linux; 조회·등록 경로: Fontconfig 애플리케이션 글꼴 등록과 Pango font map 갱신\n- 플랫폼: Android; 조회·등록 경로: API 29+ native matcher 또는 구형 시스템 설정에서 기본 가족 식별, 시스템 SFNT 메타데이터 및 APK 자산\n- 플랫폼: Web; 조회·등록 경로: 번들 글꼴의 각 굵기를 FontFace로 등록하고 Canvas 글꼴 선택에 사용\n",
+      "kind": "list",
+      "items": [
+        {
+          "marker": "-",
+          "text": "플랫폼: macOS·iOS; 조회·등록 경로: CoreText 가족 목록과 프로세스 범위 글꼴 등록",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "플랫폼: Windows 10+; 조회·등록 경로: DirectWrite 시스템·번들 font set을 결합한 공통 collection",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "플랫폼: Linux; 조회·등록 경로: Fontconfig 애플리케이션 글꼴 등록과 Pango font map 갱신",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "플랫폼: Android; 조회·등록 경로: API 29+ native matcher 또는 구형 시스템 설정에서 기본 가족 식별, 시스템 SFNT 메타데이터 및 APK 자산",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "플랫폼: Web; 조회·등록 경로: 번들 글꼴의 각 굵기를 FontFace로 등록하고 Canvas 글꼴 선택에 사용",
+          "checked": null
+        }
       ]
     },
     {
       "id": "b000032",
       "kind": "blank",
-      "start_line": 77,
-      "end_line": 77,
+      "start_line": 75,
+      "end_line": 75,
       "raw": "\n"
     },
     {
       "id": "b000033",
       "kind": "paragraph",
-      "start_line": 78,
-      "end_line": 80,
+      "start_line": 76,
+      "end_line": 78,
       "raw": "Web Canvas의 `sans-serif`, `serif`, `monospace`는 브라우저의 일반 글꼴 계열로\n전달한다. 사용자나 번들이 지정한 글꼴 이름은 CSS 문자열로 이스케이프한다. 텍스트\n측정과 그리기는 같은 이름과 굵기 규칙을 사용한다.\n"
     },
     {
       "id": "b000034",
+      "kind": "blank",
+      "start_line": 79,
+      "end_line": 79,
+      "raw": "\n"
+    },
+    {
+      "id": "b000035",
+      "kind": "paragraph",
+      "start_line": 80,
+      "end_line": 80,
+      "raw": "Windows의 private collection은 실제 텍스트 측정·렌더링에도 전달한다. 등록됐다는 별도 목록만 만들고 화면에서 다른 collection을 사용하는 구조를 피한다. 플랫폼 코드의 존재, 컴파일, 실제 실행은 각각 별도로 검증해야 한다.\n"
+    },
+    {
+      "id": "b000036",
       "kind": "blank",
       "start_line": 81,
       "end_line": 81,
       "raw": "\n"
     },
     {
-      "id": "b000035",
+      "id": "b000037",
       "kind": "paragraph",
       "start_line": 82,
       "end_line": 82,
-      "raw": "Windows의 private collection은 실제 텍스트 측정·렌더링에도 전달한다. 등록됐다는 별도 목록만 만들고 화면에서 다른 collection을 사용하는 구조를 피한다. 플랫폼 코드의 존재, 컴파일, 실제 실행은 각각 별도로 검증해야 한다.\n"
+      "raw": "`resources/lvrs-native-appearance.json`이 번들 파일 목록과 SHA-256의 기준이다. 원본 순서대로 Inter 1개와 Pretendard 9개를 제공한다. 글꼴 10개와 라이선스 2개의 설치·앱 리소스 목록을 이 자료에서 생성한다. 원본 LVRS는 갱신 도구에서만 읽으며 빌드·런타임 의존성이 아니다. `tools/update_native_font_assets.py --check`로 원본 목록·바이트·순서를 대조한다.\n"
     },
     {
-      "id": "b000036",
+      "id": "b000038",
       "kind": "blank",
       "start_line": 83,
       "end_line": 83,
       "raw": "\n"
     },
     {
-      "id": "b000037",
+      "id": "b000039",
       "kind": "paragraph",
       "start_line": 84,
       "end_line": 84,
-      "raw": "`resources/lvrs-native-appearance.json`이 번들 파일 목록과 SHA-256의 기준이다. 원본 순서대로 Inter 1개와 Pretendard 9개를 제공한다. 글꼴 10개와 라이선스 2개의 설치·앱 리소스 목록을 이 자료에서 생성한다. 원본 LVRS는 갱신 도구에서만 읽으며 빌드·런타임 의존성이 아니다. `tools/update_native_font_assets.py --check`로 원본 목록·바이트·순서를 대조한다.\n"
+      "raw": "각 파일의 등록 성공 여부와 오류를 별도로 반환한다. 일부 파일의 실패를 전체 성공으로 숨기지 않으며, 사용 가능한 글꼴 목록으로 실제 family 존재 여부를 확인한다. 동일 데이터베이스에서는 등록을 한 번 시도한다. 표시 조회는 정규화한 가족명 인덱스를 사용하고 매번 OS 목록을 재열거하지 않는다. OS 외부의 설치·제거는 `refresh()`로 다시 조회한다.\n"
     },
     {
-      "id": "b000038",
+      "id": "b000040",
       "kind": "blank",
       "start_line": 85,
       "end_line": 85,
       "raw": "\n"
     },
     {
-      "id": "b000039",
+      "id": "b000041",
       "kind": "paragraph",
       "start_line": 86,
       "end_line": 86,
-      "raw": "각 파일의 등록 성공 여부와 오류를 별도로 반환한다. 일부 파일의 실패를 전체 성공으로 숨기지 않으며, 사용 가능한 글꼴 목록으로 실제 family 존재 여부를 확인한다. 동일 데이터베이스에서는 등록을 한 번 시도한다. 표시 조회는 정규화한 가족명 인덱스를 사용하고 매번 OS 목록을 재열거하지 않는다. OS 외부의 설치·제거는 `refresh()`로 다시 조회한다.\n"
+      "raw": "Android의 시스템 기본 가족명은 고정된 Roboto 문자열로 추정하지 않는다. [NDK font matcher](https://developer.android.com/ndk/reference/group/font)가 반환한 파일·collection index의 실제 이름을 읽고, 이전 API에서는 시스템 fonts.xml의 기본 가족을 읽는다. glyph 데이터는 텍스트 run 동안 강하게 유지한다. 시스템 glyph face 캐시는 최근 8개로 제한하며 번들 자산은 별도로 유지한다. Windows private set은 [DirectWrite의 font set 결합](https://learn.microsoft.com/en-us/windows/win32/directwrite/custom-font-sets-win10) 방식이다.\n"
     },
     {
-      "id": "b000040",
+      "id": "b000042",
       "kind": "blank",
       "start_line": 87,
       "end_line": 87,
       "raw": "\n"
     },
     {
-      "id": "b000041",
-      "kind": "paragraph",
-      "start_line": 88,
-      "end_line": 88,
-      "raw": "Android의 시스템 기본 가족명은 고정된 Roboto 문자열로 추정하지 않는다. [NDK font matcher](https://developer.android.com/ndk/reference/group/font)가 반환한 파일·collection index의 실제 이름을 읽고, 이전 API에서는 시스템 fonts.xml의 기본 가족을 읽는다. glyph 데이터는 텍스트 run 동안 강하게 유지한다. 시스템 glyph face 캐시는 최근 8개로 제한하며 번들 자산은 별도로 유지한다. Windows private set은 [DirectWrite의 font set 결합](https://learn.microsoft.com/en-us/windows/win32/directwrite/custom-font-sets-win10) 방식이다.\n"
-    },
-    {
-      "id": "b000042",
-      "kind": "blank",
-      "start_line": 89,
-      "end_line": 89,
-      "raw": "\n"
-    },
-    {
       "id": "b000043",
       "kind": "heading",
-      "start_line": 90,
-      "end_line": 90,
+      "start_line": 88,
+      "end_line": 88,
       "raw": "## 제한된 메타데이터 판독\n",
       "level": 2,
       "title": "제한된 메타데이터 판독"
@@ -360,43 +361,43 @@
     {
       "id": "b000044",
       "kind": "blank",
-      "start_line": 91,
-      "end_line": 91,
+      "start_line": 89,
+      "end_line": 89,
       "raw": "\n"
     },
     {
       "id": "b000045",
       "kind": "paragraph",
-      "start_line": 92,
-      "end_line": 92,
+      "start_line": 90,
+      "end_line": 90,
       "raw": "Android 목록 조회에 사용하는 `FontMetadata`는 SFNT/TTC의 name·OS/2 테이블만 읽는다. 파일 전체를 glyph 버퍼로 복사하지 않는다. 파일·테이블·레코드·문자열 범위를 검사하고 UTF-16BE를 Core UTF-8로 변환한다. 이 판독기는 글리프 파서나 일반적인 임의 글꼴 렌더러가 아니다. Android의 기존 ASCII shaping 제한과 16 MiB 글리프 데이터 한도, TTC의 개별 face 처리, 플랫폼별 glyph cascade 동등성은 별도 검증 대상이다.\n"
     },
     {
       "id": "b000046",
+      "kind": "blank",
+      "start_line": 91,
+      "end_line": 91,
+      "raw": "\n"
+    },
+    {
+      "id": "b000047",
+      "kind": "paragraph",
+      "start_line": 92,
+      "end_line": 92,
+      "raw": "검사는 `font_database.cpp`, `font_metadata.cpp`, `font_widgets.cpp`에 둔다. mock 공급자 검사는 실제 정책·상태 코드를 실행하고, native 공급자 검사는 창 없이 프로세스 범위 리소스와 시스템 메타데이터만 조회한다. LVRS의 최종 앱·테스트 실행 유보 방침과 iiGUI 서비스 검증을 구분한다.\n"
+    },
+    {
+      "id": "b000048",
       "kind": "blank",
       "start_line": 93,
       "end_line": 93,
       "raw": "\n"
     },
     {
-      "id": "b000047",
-      "kind": "paragraph",
-      "start_line": 94,
-      "end_line": 94,
-      "raw": "검사는 `font_database.cpp`, `font_metadata.cpp`, `font_widgets.cpp`에 둔다. mock 공급자 검사는 실제 정책·상태 코드를 실행하고, native 공급자 검사는 창 없이 프로세스 범위 리소스와 시스템 메타데이터만 조회한다. LVRS의 최종 앱·테스트 실행 유보 방침과 iiGUI 서비스 검증을 구분한다.\n"
-    },
-    {
-      "id": "b000048",
-      "kind": "blank",
-      "start_line": 95,
-      "end_line": 95,
-      "raw": "\n"
-    },
-    {
       "id": "b000049",
       "kind": "heading",
-      "start_line": 96,
-      "end_line": 96,
+      "start_line": 94,
+      "end_line": 94,
       "raw": "## 대량 행의 글꼴 구독\n",
       "level": 2,
       "title": "대량 행의 글꼴 구독"
@@ -404,15 +405,15 @@
     {
       "id": "b000050",
       "kind": "blank",
-      "start_line": 97,
-      "end_line": 97,
+      "start_line": 95,
+      "end_line": 95,
       "raw": "\n"
     },
     {
       "id": "b000051",
       "kind": "paragraph",
-      "start_line": 98,
-      "end_line": 102,
+      "start_line": 96,
+      "end_line": 100,
       "raw": "같은 글꼴 데이터베이스를 쓰는 콘텐츠·키 행·팝업은 루트 뷰의 구독 하나를 차용한다.\n변경 시 게시된 하위 트리와 아직 게시하지 않은 후보의 조상·자식을 함께 갱신하고 루트를\n한 번 무효화한다. 행마다 공유 Observable 구독을 만들지 않으므로 4,096 노드 경계의\n2,047행도 관측자 한도를 먼저 소진하지 않는다. 후보 생성 중 글꼴 변경, 기존 편집·포커스,\n퇴역과 최대 행 수의 재활성화를 회귀 검사한다. Core의 공통 관측자 한도는 바꾸지 않는다.\n"
     }
   ],
@@ -447,7 +448,7 @@
       "level": 2,
       "title": "제한된 메타데이터 판독",
       "anchor": "제한된-메타데이터-판독",
-      "start_line": 90
+      "start_line": 88
     },
     {
       "block_id": "b000049",
@@ -455,7 +456,7 @@
       "level": 2,
       "title": "대량 행의 글꼴 구독",
       "anchor": "대량-행의-글꼴-구독",
-      "start_line": 96
+      "start_line": 94
     }
   ],
   "indexes": {
@@ -532,35 +533,35 @@
       },
       {
         "block_id": "b000035",
-        "line": 82,
+        "line": 80,
         "text": "Windows의 private collection은 실제 텍스트 측정·렌더링에도 전달한다. 등록됐다는 별도 목록만 만들고 화면에서 다른 collection을 사용하는 구조를 피한다. 플랫폼 코드의 존재, 컴파일, 실제 실행은 각각 별도로 검증해야 한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000039",
-        "line": 86,
+        "line": 84,
         "text": "각 파일의 등록 성공 여부와 오류를 별도로 반환한다. 일부 파일의 실패를 전체 성공으로 숨기지 않으며, 사용 가능한 글꼴 목록으로 실제 family 존재 여부를 확인한다. 동일 데이터베이스에서는 등록을 한 번 시도한다. 표시 조회는 정규화한 가족명 인덱스를 사용하고 매번 OS 목록을 재열거하지 않는다. OS 외부의 설치·제거는 `refresh()`로 다시 조회한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000041",
-        "line": 88,
+        "line": 86,
         "text": "Android의 시스템 기본 가족명은 고정된 Roboto 문자열로 추정하지 않는다. [NDK font matcher](https://developer.android.com/ndk/reference/group/font)가 반환한 파일·collection index의 실제 이름을 읽고, 이전 API에서는 시스템 fonts.xml의 기본 가족을 읽는다. glyph 데이터는 텍스트 run 동안 강하게 유지한다. 시스템 glyph face 캐시는 최근 8개로 제한하며 번들 자산은 별도로 유지한다. Windows private set은 [DirectWrite의 font set 결합](https://learn.microsoft.com/en-us/windows/win32/directwrite/custom-font-sets-win10) 방식이다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000045",
-        "line": 92,
+        "line": 90,
         "text": "Android 목록 조회에 사용하는 `FontMetadata`는 SFNT/TTC의 name·OS/2 테이블만 읽는다. 파일 전체를 glyph 버퍼로 복사하지 않는다. 파일·테이블·레코드·문자열 범위를 검사하고 UTF-16BE를 Core UTF-8로 변환한다. 이 판독기는 글리프 파서나 일반적인 임의 글꼴 렌더러가 아니다. Android의 기존 ASCII shaping 제한과 16 MiB 글리프 데이터 한도, TTC의 개별 face 처리, 플랫폼별 glyph cascade 동등성은 별도 검증 대상이다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000051",
-        "line": 101,
+        "line": 99,
         "text": "2,047행도 관측자 한도를 먼저 소진하지 않는다. 후보 생성 중 글꼴 변경, 기존 편집·포커스,",
         "basis": "lexical_match",
         "context": "paragraph"
@@ -573,47 +574,17 @@
         "label": "NDK font matcher",
         "target": "https://developer.android.com/ndk/reference/group/font",
         "kind": "external",
-        "line": 88
+        "line": 86
       },
       {
         "block_id": "b000041",
         "label": "DirectWrite의 font set 결합",
         "target": "https://learn.microsoft.com/en-us/windows/win32/directwrite/custom-font-sets-win10",
         "kind": "external",
-        "line": 88
+        "line": 86
       }
     ],
-    "tables": [
-      {
-        "block_id": "b000031",
-        "columns": [
-          "플랫폼",
-          "조회·등록 경로"
-        ],
-        "rows": [
-          [
-            "macOS·iOS",
-            "CoreText 가족 목록과 프로세스 범위 글꼴 등록"
-          ],
-          [
-            "Windows 10+",
-            "DirectWrite 시스템·번들 font set을 결합한 공통 collection"
-          ],
-          [
-            "Linux",
-            "Fontconfig 애플리케이션 글꼴 등록과 Pango font map 갱신"
-          ],
-          [
-            "Android",
-            "API 29+ native matcher 또는 구형 시스템 설정에서 기본 가족 식별, 시스템 SFNT 메타데이터 및 APK 자산"
-          ],
-          [
-            "Web",
-            "번들 글꼴의 각 굵기를 FontFace로 등록하고 Canvas 글꼴 선택에 사용"
-          ]
-        ]
-      }
-    ]
+    "tables": []
   },
   "provenance": {
     "generator": "workspace-docs",

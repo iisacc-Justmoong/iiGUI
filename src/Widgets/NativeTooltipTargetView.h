@@ -115,7 +115,7 @@ class BasicNativeTooltipTarget final {
         if(input.target_present&&state->target_info){
             const auto& target=*state->target_info;
             input.target_available=target.alive&&target.visible&&target.enabled&&!target.input_blocked;
-            input.target_engaged=target.hovered||target.pressed||target.focused;
+            input.target_engaged=target.hovered||target.pressed||(target.focused&&target.focus_visible);
             if(input.target_available){auto positioned=position(state);if(!positioned)return std::unexpected(positioned.error());input.target_available=*positioned;}
         }else if(!input.target_present){
             auto snapshot=state->controller.snapshot();if(!snapshot)return std::unexpected(snapshot.error());

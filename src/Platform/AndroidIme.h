@@ -28,7 +28,10 @@ class AndroidIme final {
     std::shared_ptr<AndroidImeBridgeState> state_;
     explicit AndroidIme(std::shared_ptr<AndroidImeBridgeState> state):state_(std::move(state)){}
 public:
-    static std::unique_ptr<AndroidIme> create(AndroidImeHost,std::function<bool(runtime::Task)>);
+    // A retained JNI ViewGroup selects a secondary window. Null selects the
+    // Activity content view. The parent remains borrowed for the IME lifetime.
+    static std::unique_ptr<AndroidIme> create(AndroidImeHost,std::function<bool(runtime::Task)>,
+                                               std::shared_ptr<void> parent={});
     ~AndroidIme();
     AndroidIme(const AndroidIme&)=delete;
     AndroidIme& operator=(const AndroidIme&)=delete;

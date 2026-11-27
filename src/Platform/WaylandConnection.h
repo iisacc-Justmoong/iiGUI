@@ -1,5 +1,6 @@
 #pragma once
 #include <iiGUI/Desktop.h>
+#include <iiGUI/CanvasClipboard.h>
 #include <iiGUI/Host.h>
 #include <iiGUI/NativeWidgets.h>
 #include "WaylandImeEvents.h"
@@ -46,6 +47,8 @@ public:
     std::optional<DisplayPixels> display_pixels()const;
     core::Result<ClipboardContent> clipboard();
     core::Result<void> clipboard(const ClipboardContent&);
+    core::Result<MultiFormatClipboardData> clipboard_formats(const std::vector<std::string>&);
+    core::Result<void> clipboard_formats(const MultiFormatClipboardData&);
     std::uint64_t claim_text_input();
     void release_text_input(std::uint64_t claim);
     std::optional<std::uint64_t> text_input_focus(std::uint64_t claim)const;
