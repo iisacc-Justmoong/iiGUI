@@ -2,6 +2,7 @@
 #include <iiGUI/EditTargets.h>
 #include <iiGUI/CanvasClipboard.h>
 #include <iiGUI/MobilePresentationHostAdapter.h>
+#include "../Platform/DesktopIndicatorPolicy.h"
 #include <algorithm>
 #include <cstring>
 #include <exception>
@@ -37,6 +38,13 @@ template<class T> T take(ii::core::Result<T> result) {
 
 extern "C" {
 uint32_t iigui_editing_abi_version(void) { return 1; }
+int iigui_desktop_indicator_capabilities(int backend,uint32_t* output,char* error,size_t capacity) {
+    return guarded(error,capacity,[&] {
+        if(!output || backend<0 || backend>static_cast<int>(HostBackend::none)) throw std::invalid_argument("Invalid desktop backend");
+        const auto c=detail::indicator_capabilities(static_cast<HostBackend>(backend));
+        *output=(c.icon_overlay?1u:0u)|(c.badge?2u:0u)|(c.status_icon?4u:0u)|(c.status_text?8u:0u)|(c.action_icon?16u:0u);
+    });
+}
 int iigui_route_edit(const iigui_edit_target* input,size_t count,int action,ptrdiff_t* output,char* error,size_t capacity) {
     return guarded(error,capacity,[&] {
         if (!output || (count && !input) || count>65536) throw std::invalid_argument("Invalid edit target array");

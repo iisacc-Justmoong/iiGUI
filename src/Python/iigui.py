@@ -61,7 +61,8 @@ class Library:
                                                         ctypes.c_size_t, c_index_p] + common
         self.native.iigui_mobile_plan.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_void_p,
             ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_void_p, c_int_p] + common
-        for name in ("iigui_route_edit", "iigui_text_action", "iigui_clipboard_choose", "iigui_mobile_plan"):
+        self.native.iigui_desktop_indicator_capabilities.argtypes = [ctypes.c_int, ctypes.POINTER(ctypes.c_uint32)] + common
+        for name in ("iigui_route_edit", "iigui_text_action", "iigui_clipboard_choose", "iigui_mobile_plan", "iigui_desktop_indicator_capabilities"):
             getattr(self.native, name).restype = ctypes.c_int
 
     def call(self, function, *arguments):
@@ -92,6 +93,30 @@ class ClipboardPayload:
     image_mime: str = ""
     image: bytes = b""
     formats: tuple[tuple[str, bytes], ...] = ()
+
+
+@dataclass(frozen=True)
+class DesktopIndicatorCapabilities:
+    """Compiled backend features; an actual desktop can still reject a request."""
+    icon_overlay: bool
+    badge: bool
+    status_icon: bool
+    status_text: bool
+    action_icon: bool
+
+
+class DesktopIndicatorPolicy:
+    """Inspect a named backend without creating windows or system indicators."""
+
+    def __init__(self, library):
+        self.library = library
+
+    def execute(self, backend):
+        mask = ctypes.c_uint32()
+        self.library.call(self.library.native.iigui_desktop_indicator_capabilities,
+                          _ordinal(backend, ("cocoa", "win32", "x11", "wayland", "android", "uikit", "web", "none")),
+                          ctypes.byref(mask))
+        return DesktopIndicatorCapabilities(*(bool(mask.value & bit) for bit in (1, 2, 4, 8, 16)))
 
 
 class FocusedEditTargetRouter:

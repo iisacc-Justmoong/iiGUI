@@ -24,6 +24,8 @@ IIGUI_PYTHON_EXPORT int iigui_text_action(int, uint32_t, size_t, size_t, iigui_b
 IIGUI_PYTHON_EXPORT int iigui_clipboard_choose(iigui_bytes, iigui_bytes, iigui_bytes,
     const iigui_clipboard_format*, size_t, ptrdiff_t*, char*, size_t);
 IIGUI_PYTHON_EXPORT int iigui_mobile_plan(int, int, void*, int, int, int, int, void*, int*, char*, size_t);
+/* Value-only backend capability query; it does not open or inspect a desktop. */
+IIGUI_PYTHON_EXPORT int iigui_desktop_indicator_capabilities(int, uint32_t*, char*, size_t);
 
 #ifdef __cplusplus
 }

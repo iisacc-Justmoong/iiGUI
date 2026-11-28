@@ -1,7 +1,11 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <shellapi.h>
+#include <shobjidl.h>
 #include <iiGUI/Host.h>
+#include <iiGUI/Image.h>
+#include "IndicatorRasterPolicy.h"
+#include "Win32IndicatorPolicy.h"
 #include "DisplayPixelsPolicy.h"
 #include <iiGUI/DispatchState.h>
 #include <iiGUI/HostCommon.h>
@@ -35,6 +39,7 @@
 namespace ii::gui {
 namespace {
 constexpr UINT wake_message = WM_APP + 0x149;
+constexpr UINT indicator_message = WM_APP + 0x14a;
 constexpr UINT_PTR deadline_timer = 0x49494755;
 constexpr UINT_PTR wake_retry_timer = 0x4949574b;
 std::atomic_flag active_host = ATOMIC_FLAG_INIT;
@@ -52,6 +57,85 @@ std::wstring native_text(std::string_view text) {
                             static_cast<int>(text.size()), result.data(), size))
         throw native_error("Cannot convert UTF-8 text");
     return result;
+}
+
+// The supplied RGBA raster remains caller-owned. The returned HICON is an
+// independent native copy and must be destroyed by its owner on the UI thread.
+HICON indicator_icon(const RasterImage& image) {
+    // A monochrome AND mask uses word-aligned rows. Supplying zeroed bits
+    // avoids depending on uninitialized native bitmap contents.
+    std::vector<std::uint8_t> maskBits(((std::size_t(image.width())+15)/16)*2*image.height(),0);
+    BITMAPV5HEADER info{}; info.bV5Size=sizeof(info); info.bV5Width=static_cast<LONG>(image.width());
+    info.bV5Height=-static_cast<LONG>(image.height()); info.bV5Planes=1; info.bV5BitCount=32;
+    info.bV5Compression=BI_BITFIELDS; info.bV5RedMask=0x00ff0000; info.bV5GreenMask=0x0000ff00;
+    info.bV5BlueMask=0x000000ff; info.bV5AlphaMask=0xff000000;
+    void* pixels=nullptr;
+    HBITMAP color=CreateDIBSection(nullptr,reinterpret_cast<BITMAPINFO*>(&info),DIB_RGB_COLORS,&pixels,nullptr,0);
+    if(!color || !pixels){if(color)DeleteObject(color);return nullptr;}
+    const auto rgba=image.rgba(); auto* bgra=static_cast<unsigned char*>(pixels);
+    for(std::size_t i=0;i<rgba.size();i+=4){
+        const auto alpha=static_cast<unsigned>(rgba[i+3]);
+        bgra[i]=static_cast<unsigned char>(rgba[i+2]*alpha/255); bgra[i+1]=static_cast<unsigned char>(rgba[i+1]*alpha/255);
+        bgra[i+2]=static_cast<unsigned char>(rgba[i]*alpha/255); bgra[i+3]=rgba[i+3];
+    }
+    HBITMAP mask=CreateBitmap(static_cast<int>(image.width()),static_cast<int>(image.height()),1,1,maskBits.data());
+    if(!mask){DeleteObject(color);return nullptr;}
+    ICONINFO icon{};icon.fIcon=TRUE;icon.hbmColor=color;icon.hbmMask=mask;
+    const auto result=CreateIconIndirect(&icon);DeleteObject(mask);DeleteObject(color);return result;
+}
+
+// Copy the executable artwork into a top-down native bitmap, then apply the
+// supplied overlay. The original shared resource is never mutated or freed.
+HICON indicator_icon_with_overlay(HICON original,const RasterImage& overlay,Rect bounds,unsigned size) {
+    std::vector<std::uint8_t> maskBits(((std::size_t(size)+15)/16)*2*size,0);
+    BITMAPV5HEADER info{};info.bV5Size=sizeof(info);info.bV5Width=static_cast<LONG>(size);info.bV5Height=-static_cast<LONG>(size);
+    info.bV5Planes=1;info.bV5BitCount=32;info.bV5Compression=BI_BITFIELDS;
+    info.bV5RedMask=0x00ff0000;info.bV5GreenMask=0x0000ff00;info.bV5BlueMask=0x000000ff;info.bV5AlphaMask=0xff000000;
+    void* bits=nullptr;HBITMAP color=CreateDIBSection(nullptr,reinterpret_cast<BITMAPINFO*>(&info),DIB_RGB_COLORS,&bits,nullptr,0);
+    if(!color || !bits){if(color)DeleteObject(color);return nullptr;}
+    std::span pixels(static_cast<std::uint8_t*>(bits),std::size_t(size)*size*4);std::ranges::fill(pixels,0);
+    HDC dc=CreateCompatibleDC(nullptr);if(!dc){DeleteObject(color);return nullptr;}
+    const auto previous=SelectObject(dc,color);
+    const bool rendered=previous && previous!=HGDI_ERROR && DrawIconEx(dc,0,0,original,size,size,0,nullptr,DI_NORMAL);
+    if(previous && previous!=HGDI_ERROR)SelectObject(dc,previous);
+    DeleteDC(dc);
+    if(!rendered || !detail::composite_indicator_overlay(pixels,size,size,overlay.rgba(),overlay.width(),overlay.height(),bounds)){
+        DeleteObject(color);return nullptr;
+    }
+    HBITMAP mask=CreateBitmap(static_cast<int>(size),static_cast<int>(size),1,1,maskBits.data());
+    if(!mask){DeleteObject(color);return nullptr;}
+    ICONINFO data{};data.fIcon=TRUE;data.hbmColor=color;data.hbmMask=mask;
+    const auto result=CreateIconIndirect(&data);DeleteObject(mask);DeleteObject(color);return result;
+}
+
+// Shell-owned notification entries copy their image, while the retained icon
+// handles allow entries to be restored after the Explorer process restarts.
+NOTIFYICONDATAW indicator_record(HWND window,UINT id,HICON icon,std::wstring_view description) {
+    NOTIFYICONDATAW value{};value.cbSize=sizeof(value);value.hWnd=window;value.uID=id;
+    value.uFlags=NIF_MESSAGE|NIF_ICON|NIF_TIP|NIF_SHOWTIP;value.uCallbackMessage=indicator_message;value.hIcon=icon;
+    const auto tip=detail::win32_indicator_tooltip(description);std::copy(tip.begin(),tip.end(),value.szTip);
+    value.uVersion=NOTIFYICON_VERSION_4;return value;
+}
+bool add_indicator(NOTIFYICONDATAW& value) noexcept {
+    if(!Shell_NotifyIconW(NIM_ADD,&value))return false;
+    if(Shell_NotifyIconW(NIM_SETVERSION,&value))return true;
+    Shell_NotifyIconW(NIM_DELETE,&value);return false;
+}
+
+// Explorer owns the displayed copy. COM apartment ownership is balanced even
+// when the embedding thread has already selected a different apartment model.
+bool set_taskbar_overlay(HWND window,HICON icon,const wchar_t* description) noexcept {
+    const auto apartment=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
+    if(FAILED(apartment) && apartment!=RPC_E_CHANGED_MODE)return false;
+    ITaskbarList3* taskbar=nullptr;
+    auto status=CoCreateInstance(CLSID_TaskbarList,nullptr,CLSCTX_INPROC_SERVER,IID_ITaskbarList3,reinterpret_cast<void**>(&taskbar));
+    if(SUCCEEDED(status)){
+        status=taskbar->HrInit();
+        if(SUCCEEDED(status))status=taskbar->SetOverlayIcon(window,icon,description);
+        taskbar->Release();
+    }
+    if(SUCCEEDED(apartment))CoUninitialize();
+    return SUCCEEDED(status);
 }
 
 // Workers signal an event, plus a coalesced window message for Win32's nested
@@ -134,6 +218,24 @@ struct Host::Impl {
     detail::HostFailure failure;
     bool draining = false, opened_delivered = false;
     HWND window = nullptr;
+    // Only the primary host owns notification entries and their callbacks.
+    // A revision revokes already-posted actions whenever a presentation changes.
+    struct IndicatorEpoch final { std::uint64_t revision=0; bool alive=true; };
+    std::shared_ptr<IndicatorEpoch> indicator_epoch=std::make_shared<IndicatorEpoch>();
+    NOTIFYICONDATAW indicator_main{}, indicator_action{};
+    bool indicator_main_present=false, indicator_action_present=false;
+    HICON indicator_action_image=nullptr;
+    HICON indicator_badge_image=nullptr;
+    std::shared_ptr<const RasterImage> indicator_badge_source;
+    std::wstring indicator_badge_description;
+    HICON indicator_icon_large=nullptr, indicator_icon_small=nullptr;
+    HICON indicator_original_large=nullptr, indicator_original_small=nullptr;
+    bool indicator_original_saved=false;
+    std::shared_ptr<const RasterImage> indicator_overlay;
+    Rect indicator_overlay_bounds{};
+    runtime::Task indicator_main_callback, indicator_action_callback, indicator_failed_callback;
+    UINT indicator_taskbar_created=0, indicator_button_created=0;
+    bool indicator_button_ready=false, indicator_badge_pending=false;
     HWND external_parent = nullptr, external_previous_focus = nullptr;
     bool external_drop_registration=false;
     HINSTANCE instance = GetModuleHandleW(nullptr);
@@ -147,6 +249,68 @@ struct Host::Impl {
         if (!on_owner()) return core::fail(core::ErrorCode::wrong_executor, "GUI access requires its owning UI thread");
         if (phase != Phase::running) return core::fail(core::ErrorCode::closed, "GUI window is not open");
         return {};
+    }
+    // Invoked before the HWND is destroyed; also invalidates queued callbacks.
+    void remove_indicators() noexcept {
+        indicator_epoch->alive=false;++indicator_epoch->revision;
+        if(indicator_action_present)Shell_NotifyIconW(NIM_DELETE,&indicator_action);
+        if(indicator_main_present)Shell_NotifyIconW(NIM_DELETE,&indicator_main);
+        indicator_action_present=indicator_main_present=false;
+        if(indicator_action_image){DestroyIcon(indicator_action_image);indicator_action_image=nullptr;}
+        if(indicator_badge_image && indicator_button_ready && window)(void)set_taskbar_overlay(window,nullptr,L"");
+        if(indicator_badge_image){DestroyIcon(indicator_badge_image);indicator_badge_image=nullptr;}
+        indicator_badge_source.reset();indicator_badge_description.clear();indicator_button_ready=false;indicator_badge_pending=false;
+        if(indicator_original_saved && window){
+            SendMessageW(window,WM_SETICON,ICON_BIG,reinterpret_cast<LPARAM>(indicator_original_large));
+            SendMessageW(window,WM_SETICON,ICON_SMALL,reinterpret_cast<LPARAM>(indicator_original_small));
+        }
+        if(indicator_icon_large)DestroyIcon(indicator_icon_large);
+        if(indicator_icon_small)DestroyIcon(indicator_icon_small);
+        indicator_icon_large=indicator_icon_small=nullptr;indicator_original_saved=false;indicator_overlay.reset();
+        indicator_main_callback={};indicator_action_callback={};indicator_failed_callback={};
+    }
+    // Late failures are delivered through the same owner loop and revision
+    // guard as clicks, so an app can retry without retaining a retired view.
+    void report_indicator_failure() {
+        auto callback=indicator_failed_callback;if(!callback)return;
+        const auto revision=indicator_epoch->revision;auto epoch=std::weak_ptr(indicator_epoch);
+        auto endpoint=std::weak_ptr<detail::DispatchState>(dispatch);
+        (void)dispatch->track(dispatch->loop.post([endpoint,epoch,revision,callback=std::move(callback)] {
+            const auto current=epoch.lock();const auto target=endpoint.lock();
+            if(current&&current->alive&&current->revision==revision&&target&&target->accepting.load())
+                (void)target->tasks.run(callback);
+        }));
+    }
+    // Explorer may restart independently of the application. Re-register only
+    // the latest entries; failure leaves the ordinary window fully usable.
+    void restore_indicators() {
+        indicator_button_ready=false;
+        indicator_badge_pending=indicator_badge_image!=nullptr;
+        const bool mainRestored=!indicator_main_present || add_indicator(indicator_main);
+        const bool actionRestored=!indicator_action_present || add_indicator(indicator_action);
+        if(!mainRestored || !actionRestored)report_indicator_failure();
+    }
+    // The shell creates taskbar buttons asynchronously, including after an
+    // Explorer restart. Never call ITaskbarList3 before its readiness message.
+    void restore_badge() {
+        indicator_button_ready=true;
+        if(!indicator_badge_image || set_taskbar_overlay(window,indicator_badge_image,indicator_badge_description.c_str())){
+            indicator_badge_pending=false;return;
+        }
+        indicator_badge_pending=true;report_indicator_failure();
+    }
+    void activate_indicator(unsigned id,unsigned event) {
+        const auto selection=detail::win32_indicator_activation(id,event);
+        auto callback=selection==1&&indicator_main_present?indicator_main_callback:
+                      selection==2&&indicator_action_present?indicator_action_callback:runtime::Task{};
+        if(!callback)return;
+        const auto revision=indicator_epoch->revision;auto epoch=std::weak_ptr(indicator_epoch);
+        auto endpoint=std::weak_ptr<detail::DispatchState>(dispatch);
+        (void)dispatch->track(dispatch->loop.post([endpoint,epoch,revision,callback=std::move(callback)] {
+            const auto current=epoch.lock();const auto target=endpoint.lock();
+            if(current&&current->alive&&current->revision==revision&&target&&target->accepting.load())
+                (void)target->tasks.run(callback);
+        }));
     }
     void remember_failure(std::string message, std::exception_ptr cause = {}) {
         if (!failure) failure = core::Error{core::ErrorCode::failed, std::move(message), cause};
@@ -369,6 +533,17 @@ struct Host::Impl {
         }
         if (!self) return DefWindowProcW(handle, message, wparam, lparam);
         CallbackScope scope{self};
+        if(self->indicator_taskbar_created && message==self->indicator_taskbar_created && self->phase==Phase::running){
+            self->guard([&]{self->restore_indicators();});return 0;
+        }
+        if(self->indicator_button_created && message==self->indicator_button_created){
+            if(self->phase==Phase::running)self->guard([&]{self->restore_badge();});
+            else self->indicator_button_ready=true;
+            return 0;
+        }
+        if(message==indicator_message && self->phase==Phase::running){
+            self->guard([&]{self->activate_indicator(HIWORD(lparam),LOWORD(lparam));});return 0;
+        }
         if(message==WM_ACTIVATEAPP && !self->parent && self->phase==Phase::running)
             self->guard([&]{self->activity.observe(wparam!=0);self->gate->signal();});
         if(self->phase==Phase::running && !self->application_driver &&
@@ -462,7 +637,7 @@ struct Host::Impl {
                 break;
             }
             case WM_CLOSE: if (self->may_close()) self->force_close(); break;
-            case WM_DESTROY: self->gate->retire_window(); self->did_close(); break;
+            case WM_DESTROY: self->remove_indicators();self->gate->retire_window(); self->did_close(); break;
             case WM_NCDESTROY:
                 SetWindowLongPtrW(handle, GWLP_USERDATA, 0);
                 self->window = nullptr;
@@ -486,11 +661,16 @@ struct Host::Impl {
         type.lpfnWndProc = procedure;
         type.hInstance = instance;
         type.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-        type.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+        // Resource 1 is the executable's conventional application icon. A
+        // host without an icon resource keeps the operating system fallback.
+        type.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1));
+        if(!type.hIcon)type.hIcon=LoadIconW(nullptr, IDI_APPLICATION);
         type.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
         type.lpszClassName = class_name.c_str();
         if (!RegisterClassExW(&type)) throw native_error("Cannot register native window class");
         registered = true;
+        indicator_taskbar_created=RegisterWindowMessageW(L"TaskbarCreated");
+        indicator_button_created=RegisterWindowMessageW(L"TaskbarButtonCreated");
         if(embedded){
             window=CreateWindowExW(0,class_name.c_str(),L"",0,0,0,0,0,HWND_MESSAGE,nullptr,instance,this);
             if(!window)throw native_error("Cannot create embedded host wake endpoint");
@@ -562,6 +742,7 @@ struct Host::Impl {
         }
     }
     void cleanup() {
+        remove_indicators();
         activity.close();
         if(parent)forget_foreground_window();else foreground.close();
         dispatch->retire();
@@ -921,6 +1102,95 @@ core::Result<void> Host::choose_file(FileDialogOptions options,FileDialogComplet
 }
 
 namespace ii::gui {
+// Publish only after conversion succeeds. On a Shell failure, attempt to put
+// back the previous entry and return an error; the app owns any retry policy.
+core::Result<void> Host::set_desktop_indicator(DesktopIndicatorState value) {
+    if(auto ready=impl_->ready();!ready)return ready;
+    if(impl_->parent || impl_->external_application || impl_->embedded)
+        return core::fail(core::ErrorCode::invalid_argument,"Desktop indicators belong to the primary application host");
+    if(!valid_desktop_indicator(value))return core::fail(core::ErrorCode::invalid_argument,"Invalid desktop indicator state");
+    if(!value.badge.empty() && !value.badge_image)
+        return core::fail(core::ErrorCode::invalid_argument,"Windows badges require an application-supplied image");
+    try {
+        struct IconGuard final {HICON value=nullptr;~IconGuard(){if(value)DestroyIcon(value);}} action,large,small,badge;
+        const bool wantAction=value.status_visible && value.action_icon && static_cast<bool>(value.action_activated);
+        if(wantAction){action.value=indicator_icon(*value.action_icon);if(!action.value)return core::fail(core::ErrorCode::failed,"Cannot prepare system tray action icon");}
+        HICON appIcon=LoadIconW(impl_->instance,MAKEINTRESOURCEW(1));
+        if(!appIcon)appIcon=LoadIconW(nullptr,IDI_APPLICATION);
+        if(!appIcon)return core::fail(core::ErrorCode::failed,"Application icon is unavailable");
+        const bool overlayChanged=impl_->indicator_overlay!=value.icon_overlay ||
+                                  (value.icon_overlay && impl_->indicator_overlay_bounds!=value.icon_overlay_bounds);
+        if(overlayChanged && value.icon_overlay){
+            const auto resource=static_cast<HICON>(LoadImageW(impl_->instance,MAKEINTRESOURCEW(1),IMAGE_ICON,256,256,LR_SHARED));
+            const auto base=resource?resource:appIcon;
+            const auto smallSize=static_cast<unsigned>(std::max(1,GetSystemMetrics(SM_CXSMICON)));
+            large.value=indicator_icon_with_overlay(base,*value.icon_overlay,value.icon_overlay_bounds,256);
+            small.value=indicator_icon_with_overlay(base,*value.icon_overlay,value.icon_overlay_bounds,smallSize);
+            if(!large.value || !small.value)return core::fail(core::ErrorCode::failed,"Cannot prepare application date icon");
+        }
+        const auto desiredBadge=value.badge.empty()?std::shared_ptr<const RasterImage>{}:value.badge_image;
+        auto badgeDescription=native_text(value.badge_accessibility.empty()?value.badge:value.badge_accessibility);
+        const bool badgeChanged=impl_->indicator_badge_source!=desiredBadge || impl_->indicator_badge_description!=badgeDescription;
+        if(badgeChanged && desiredBadge){
+            badge.value=indicator_icon(*desiredBadge);
+            if(!badge.value)return core::fail(core::ErrorCode::failed,"Cannot prepare taskbar badge");
+        }
+        auto main=indicator_record(impl_->window,1,appIcon,native_text(value.status_accessibility.empty()?value.status_text:value.status_accessibility));
+        auto secondary=indicator_record(impl_->window,2,action.value,native_text(value.action_accessibility));
+        const auto publish=[](NOTIFYICONDATAW& entry,bool exists){
+            return exists ? (Shell_NotifyIconW(NIM_MODIFY,&entry)!=FALSE || add_indicator(entry)) : add_indicator(entry);
+        };
+        const bool badgeApplied=(badgeChanged || impl_->indicator_badge_pending) && impl_->indicator_button_ready;
+        const auto nextBadge=badgeChanged?badge.value:impl_->indicator_badge_image;
+        if(badgeApplied && !set_taskbar_overlay(impl_->window,nextBadge,badgeDescription.c_str()))
+            return core::fail(core::ErrorCode::failed,"Cannot publish taskbar badge");
+        const auto rollbackBadge=[&] {
+            if(badgeApplied)(void)set_taskbar_overlay(impl_->window,impl_->indicator_badge_image,impl_->indicator_badge_description.c_str());
+        };
+        if(value.status_visible && !publish(main,impl_->indicator_main_present)){
+            rollbackBadge();
+            return core::fail(core::ErrorCode::failed,"Cannot publish system tray icon");
+        }
+        if(wantAction && !publish(secondary,impl_->indicator_action_present)) {
+            if(impl_->indicator_main_present)(void)publish(impl_->indicator_main,true);
+            else if(value.status_visible)Shell_NotifyIconW(NIM_DELETE,&main);
+            rollbackBadge();
+            return core::fail(core::ErrorCode::failed,"Cannot publish system tray action");
+        }
+        if(!wantAction && impl_->indicator_action_present)Shell_NotifyIconW(NIM_DELETE,&impl_->indicator_action);
+        if(!value.status_visible && impl_->indicator_main_present)Shell_NotifyIconW(NIM_DELETE,&impl_->indicator_main);
+        if(overlayChanged){
+            if(value.icon_overlay && !impl_->indicator_original_saved){
+                impl_->indicator_original_large=reinterpret_cast<HICON>(SendMessageW(impl_->window,WM_GETICON,ICON_BIG,0));
+                impl_->indicator_original_small=reinterpret_cast<HICON>(SendMessageW(impl_->window,WM_GETICON,ICON_SMALL,0));
+                impl_->indicator_original_saved=true;
+            }
+            if(impl_->indicator_original_saved){
+                SendMessageW(impl_->window,WM_SETICON,ICON_BIG,reinterpret_cast<LPARAM>(large.value?large.value:impl_->indicator_original_large));
+                SendMessageW(impl_->window,WM_SETICON,ICON_SMALL,reinterpret_cast<LPARAM>(small.value?small.value:impl_->indicator_original_small));
+            }
+            if(impl_->indicator_icon_large)DestroyIcon(impl_->indicator_icon_large);
+            if(impl_->indicator_icon_small)DestroyIcon(impl_->indicator_icon_small);
+            impl_->indicator_icon_large=large.value;large.value=nullptr;
+            impl_->indicator_icon_small=small.value;small.value=nullptr;
+            impl_->indicator_overlay=std::move(value.icon_overlay);impl_->indicator_overlay_bounds=value.icon_overlay_bounds;
+        }
+        if(impl_->indicator_action_image)DestroyIcon(impl_->indicator_action_image);
+        impl_->indicator_action_image=action.value;action.value=nullptr;
+        if(badgeChanged){
+            if(impl_->indicator_badge_image)DestroyIcon(impl_->indicator_badge_image);
+            impl_->indicator_badge_image=badge.value;badge.value=nullptr;
+            impl_->indicator_badge_source=desiredBadge;impl_->indicator_badge_description=std::move(badgeDescription);
+        }
+        impl_->indicator_badge_pending=!impl_->indicator_button_ready && static_cast<bool>(desiredBadge);
+        impl_->indicator_main=main;impl_->indicator_action=secondary;
+        impl_->indicator_main_present=value.status_visible;impl_->indicator_action_present=wantAction;
+        impl_->indicator_main_callback=std::move(value.activated);impl_->indicator_action_callback=std::move(value.action_activated);
+        impl_->indicator_failed_callback=std::move(value.failed);
+        ++impl_->indicator_epoch->revision;
+        return {};
+    } catch (...) {return core::fail(core::ErrorCode::failed,"Cannot apply system tray indicators",std::current_exception());}
+}
 core::Result<void> Host::window_action(WindowAction action){if(auto ready=impl_->ready();!ready)return ready;if(impl_->embedded)return core::fail(core::ErrorCode::invalid_argument,"The external application controls its window");if(unsigned(action)>unsigned(WindowAction::toggle_maximize))return core::fail(core::ErrorCode::invalid_argument,"Unknown native window action");auto window=impl_->window;switch(action){case WindowAction::restore:ShowWindow(window,SW_RESTORE);break;case WindowAction::minimize:ShowWindow(window,SW_MINIMIZE);break;case WindowAction::maximize:ShowWindow(window,SW_MAXIMIZE);break;case WindowAction::toggle_maximize:ShowWindow(window,IsZoomed(window)?SW_RESTORE:SW_MAXIMIZE);break;case WindowAction::raise:ShowWindow(window,SW_SHOWNORMAL);SetForegroundWindow(window);break;case WindowAction::toggle_fullscreen:if(!impl_->fullscreen){impl_->saved_style=GetWindowLongPtrW(window,GWL_STYLE);GetWindowRect(window,&impl_->saved_bounds);MONITORINFO monitor{sizeof(monitor)};if(!GetMonitorInfoW(MonitorFromWindow(window,MONITOR_DEFAULTTONEAREST),&monitor))return core::fail(core::ErrorCode::failed,"Cannot read fullscreen monitor");SetWindowLongPtrW(window,GWL_STYLE,impl_->saved_style&~WS_OVERLAPPEDWINDOW);SetWindowPos(window,HWND_TOP,monitor.rcMonitor.left,monitor.rcMonitor.top,monitor.rcMonitor.right-monitor.rcMonitor.left,monitor.rcMonitor.bottom-monitor.rcMonitor.top,SWP_FRAMECHANGED);}else{SetWindowLongPtrW(window,GWL_STYLE,impl_->saved_style);auto r=impl_->saved_bounds;SetWindowPos(window,nullptr,r.left,r.top,r.right-r.left,r.bottom-r.top,SWP_FRAMECHANGED|SWP_NOZORDER);}impl_->fullscreen=!impl_->fullscreen;break;}impl_->update_snapshot();return {};}
 core::Result<void> Host::begin_window_drag(){
     if(auto ready=impl_->ready();!ready)return ready;

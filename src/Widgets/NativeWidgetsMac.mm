@@ -28,6 +28,23 @@ WidgetKey key(unsigned short code) {
         default:return WidgetKey::none;
     }
 }
+// AppKit's text translation reflects the active input source, so an ANSI Z
+// press can arrive as a Hangul character even while Command is held. Preserve
+// logical Latin-layout shortcuts and use the standard physical position only
+// when the input source returns a non-Latin character. Ordinary text and
+// Option-modified combinations are left to their existing handlers.
+WidgetKey edit_key(NSEvent* event,WidgetKey fallback) {
+    const auto flags=event.modifierFlags;
+    if(fallback!=WidgetKey::none || !(flags&(NSEventModifierFlagCommand|NSEventModifierFlagControl)) ||
+       (flags&NSEventModifierFlagOption)) return fallback;
+    NSString* character=event.charactersIgnoringModifiers.lowercaseString;
+    const bool nonLatin=character.length>0 && [character characterAtIndex:0]>0x7f;
+    const bool z=[character isEqualToString:@"z"] || (nonLatin && event.keyCode==6);
+    const bool y=[character isEqualToString:@"y"] || (nonLatin && event.keyCode==16);
+    if(z) return (flags&NSEventModifierFlagShift)?WidgetKey::redo:WidgetKey::undo;
+    if(y) return WidgetKey::redo;
+    return fallback;
+}
 // Copy the native key qualifiers separately from the translated character so
 // shortcuts can distinguish held keys and the keypad without changing text.
 WidgetInput native_input(NSEvent* event,WidgetInputKind kind){
@@ -338,7 +355,7 @@ WidgetInput native_input(NSEvent* event,WidgetInputKind kind){
     return [super resignFirstResponder];
 }
 - (void)keyDown:(NSEvent*)event {
-    auto code=key(event.keyCode);
+    auto code=edit_key(event,key(event.keyCode));
     bool editing=false;
     for(const auto& n:snapshots?snapshots():std::vector<WidgetSnapshot>{}) if(n.focused && !n.input_blocked && n.text_input) {editing=true;break;}
     if(event.modifierFlags&NSEventModifierFlagCommand){
@@ -351,7 +368,7 @@ WidgetInput native_input(NSEvent* event,WidgetInputKind kind){
     } else [self interpretKeyEvents:@[event]];
 }
 - (void)keyUp:(NSEvent*)event {
-    auto code=key(event.keyCode); auto action=send;
+    auto code=edit_key(event,key(event.keyCode)); auto action=send;
     auto value=native_input(event,WidgetInputKind::key_up);value.key=code==WidgetKey::none?WidgetKey::character:code;
     value.text=event.charactersIgnoringModifiers.lowercaseString.UTF8String?:"";if(action)action(std::move(value));
 }

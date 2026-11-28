@@ -19,7 +19,9 @@
 #include <iiGUI/CanvasState.h>
 #include <iiGUI/WidgetState.h>
 #include <iiGUI/WidgetSurfaceNative.h>
+#include <iiGUI/Image.h>
 #include <cmath>
+#include <cstring>
 #include <mutex>
 #include <optional>
 #include <stdexcept>
@@ -53,6 +55,25 @@ std::string native_error(NSException* error) {
     const char* reason = error.reason.UTF8String;
     return reason ? reason : "AppKit exception";
 }
+
+// The immutable iiGUI image remains caller-owned; the returned AppKit image
+// owns its copied straight-alpha pixels and is confined to the UI thread.
+NSImage* native_indicator_image(const std::shared_ptr<const RasterImage>& source) {
+    if (!source) return nil;
+    const auto width = source->width(), height = source->height();
+    if (!width || !height || source->rgba().size() != static_cast<std::size_t>(width) * height * 4) return nil;
+    auto bitmap = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:nil pixelsWide:width pixelsHigh:height
+        bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace
+        bitmapFormat:NSBitmapFormatAlphaNonpremultiplied bytesPerRow:width * 4 bitsPerPixel:32];
+    if (!bitmap || !bitmap.bitmapData) return nil;
+    std::memcpy(bitmap.bitmapData, source->rgba().data(), source->rgba().size());
+    auto image = [[NSImage alloc] initWithSize:NSMakeSize(width, height)];
+    [image addRepresentation:bitmap]; return image;
+}
+
+// Posted status actions use this generation instead of retaining a host or a
+// retired callback. The owner thread serializes all reads and mutations.
+struct IndicatorEpoch final { std::uint64_t revision=0; bool alive=true; };
 
 // Workers may signal while the UI removes its source. The gate holds retained CF
 // references and detaches under the same mutex, without retaining the Host.
@@ -128,6 +149,14 @@ struct Host::Impl {
     IIGUIHostDelegate* delegate = nil;
     NSMenu* previous_menu = nil;
     NSMutableArray<IIGUIAppCommand*>* menu_commands=nil;
+    NSStatusItem* status_item=nil;
+    NSStatusItem* status_action_item=nil;
+    IIGUIAppCommand* status_command=nil;
+    IIGUIAppCommand* status_action_command=nil;
+    NSImage* indicator_original_icon=nil;
+    NSString* indicator_original_badge=nil;
+    bool indicator_saved=false;
+    std::shared_ptr<IndicatorEpoch> indicator_epoch=std::make_shared<IndicatorEpoch>();
     NSSavePanel* file_panel=nil;
     bool secondary=false, application_driver=false, external_application=false, embedded=false;
     Impl* parent=nullptr;
@@ -545,6 +574,12 @@ struct Host::Impl {
         gate->signal();
     }
     void cleanup() {
+        indicator_epoch->alive=false; ++indicator_epoch->revision;
+        if(status_item){[NSStatusBar.systemStatusBar removeStatusItem:status_item];status_item=nil;}
+        if(status_action_item){[NSStatusBar.systemStatusBar removeStatusItem:status_action_item];status_action_item=nil;}
+        status_command=nil; status_action_command=nil;
+        if(indicator_saved && application){application.applicationIconImage=indicator_original_icon;application.dockTile.badgeLabel=indicator_original_badge;}
+        indicator_original_icon=nil; indicator_original_badge=nil; indicator_saved=false;
         activity.close();
         if (secondary) forget_foreground_window();
         else foreground.close();
@@ -761,7 +796,7 @@ core::Result<void> Host::window_action(WindowAction action){
     case WindowAction::maximize:if(!impl_->window.zoomed)[impl_->window zoom:nil];break;
     case WindowAction::toggle_maximize:[impl_->window zoom:nil];break;
     case WindowAction::toggle_fullscreen:[impl_->window toggleFullScreen:nil];break;
-    case WindowAction::raise:[impl_->window makeKeyAndOrderFront:nil];break;
+    case WindowAction::raise:[impl_->window deminiaturize:nil];[impl_->window makeKeyAndOrderFront:nil];[impl_->application activateIgnoringOtherApps:YES];break;
     default:return core::fail(core::ErrorCode::invalid_argument,"Invalid window action");}
     return {};
 }
@@ -800,6 +835,74 @@ core::Result<void> Host::set_app_menu(std::vector<AppMenuItem> items){
     NSMenu* menu=build(build,items);auto app=impl_->application.mainMenu.itemArray.firstObject;
     if(app){[impl_->application.mainMenu removeItem:app];[menu insertItem:app atIndex:0];}
     impl_->application.mainMenu=menu;impl_->menu_commands=commands;return {};
+}
+// All native objects are prepared before replacing the published status. The
+// host retains the original image/badge and revokes posted actions on update.
+core::Result<void> Host::set_desktop_indicator(DesktopIndicatorState value) {
+    if(auto ready=impl_->ready();!ready)return ready;
+    if(impl_->secondary || impl_->external_application || impl_->embedded)
+        return core::fail(core::ErrorCode::invalid_argument,"Desktop indicators belong to the primary application host");
+    if(!valid_desktop_indicator(value))return core::fail(core::ErrorCode::invalid_argument,"Invalid desktop indicator state");
+    @try {
+      try {
+        NSImage* original=impl_->indicator_saved ? impl_->indicator_original_icon : impl_->application.applicationIconImage;
+        if(!original)return core::fail(core::ErrorCode::failed,"Application icon is unavailable");
+        NSImage* overlay=native_indicator_image(value.icon_overlay);
+        NSImage* action=native_indicator_image(value.action_icon);
+        if((value.icon_overlay && !overlay)||(value.action_icon && !action))
+            return core::fail(core::ErrorCode::failed,"Cannot prepare desktop indicator image");
+        NSImage* appIcon=original;
+        if(overlay) {
+            const auto rect=value.icon_overlay_bounds; const NSSize size=original.size;
+            appIcon=[NSImage imageWithSize:size flipped:NO drawingHandler:^BOOL(NSRect bounds) {
+                [original drawInRect:bounds];
+                const NSRect dest=NSMakeRect(rect.x*size.width,(1-rect.y-rect.height)*size.height,rect.width*size.width,rect.height*size.height);
+                [overlay drawInRect:dest]; return YES;
+            }];
+            if(!appIcon)return core::fail(core::ErrorCode::failed,"Cannot compose application icon");
+        }
+        const bool wantAction=value.status_visible && action && static_cast<bool>(value.action_activated);
+        NSStatusItem* newStatus=nil; NSStatusItem* newAction=nil;
+        if(value.status_visible && !impl_->status_item) newStatus=[NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
+        if(wantAction && !impl_->status_action_item) newAction=[NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
+        if((value.status_visible && !impl_->status_item && !newStatus)||(wantAction && !impl_->status_action_item && !newAction)) {
+            if(newStatus)[NSStatusBar.systemStatusBar removeStatusItem:newStatus];
+            if(newAction)[NSStatusBar.systemStatusBar removeStatusItem:newAction];
+            return core::fail(core::ErrorCode::failed,"Cannot create system status item");
+        }
+        if(!impl_->indicator_saved){impl_->indicator_original_icon=original;impl_->indicator_original_badge=[impl_->application.dockTile.badgeLabel copy];impl_->indicator_saved=true;}
+        if(newStatus)impl_->status_item=newStatus;
+        if(newAction)impl_->status_action_item=newAction;
+        const auto revision=++impl_->indicator_epoch->revision; const auto weak=std::weak_ptr(impl_->indicator_epoch); const auto ui=executor();
+        const auto makeCommand=[&](runtime::Task callback) {
+            IIGUIAppCommand* command=[IIGUIAppCommand new];
+            command->invoke=[ui,weak,revision,callback=std::move(callback)] {
+                if(!callback)return;
+                (void)ui.post([weak,revision,callback] {if(const auto epoch=weak.lock();epoch&&epoch->alive&&epoch->revision==revision)callback();});
+            };
+            return command;
+        };
+        if(value.status_visible) {
+            auto button=impl_->status_item.button; NSImage* icon=[original copy]; icon.size=NSMakeSize(18,18);
+            button.image=icon; button.imagePosition=NSImageLeft; button.title=native_text(value.status_text);
+            button.toolTip=native_text(value.status_accessibility); [button setAccessibilityLabel:native_text(value.status_accessibility)];
+            impl_->status_command=makeCommand(std::move(value.activated)); button.target=impl_->status_command;button.action=@selector(trigger:);
+        } else if(impl_->status_item) {
+            [NSStatusBar.systemStatusBar removeStatusItem:impl_->status_item];impl_->status_item=nil;impl_->status_command=nil;
+        }
+        if(wantAction) {
+            auto button=impl_->status_action_item.button; action.size=NSMakeSize(18,18);[action setTemplate:YES];
+            button.image=action; button.imagePosition=NSImageOnly; button.toolTip=native_text(value.action_accessibility);
+            [button setAccessibilityLabel:native_text(value.action_accessibility)];
+            impl_->status_action_command=makeCommand(std::move(value.action_activated));button.target=impl_->status_action_command;button.action=@selector(trigger:);
+        } else if(impl_->status_action_item) {
+            [NSStatusBar.systemStatusBar removeStatusItem:impl_->status_action_item];impl_->status_action_item=nil;impl_->status_action_command=nil;
+        }
+        impl_->application.applicationIconImage=appIcon;
+        impl_->application.dockTile.badgeLabel=value.badge.empty()?nil:native_text(value.badge);
+        return {};
+      } catch (...) { return core::fail(core::ErrorCode::failed,"Cannot apply desktop indicators",std::current_exception()); }
+    } @catch(NSException* error) { return core::fail(core::ErrorCode::failed,native_error(error)); }
 }
 core::Result<void> Host::set_title(std::string_view title) {
     if (auto ready = impl_->ready(); !ready) return ready;

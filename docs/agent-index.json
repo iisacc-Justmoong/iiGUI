@@ -21,7 +21,7 @@
       "document_id": "urn:iisacc:document:ef5fec3efb43960dbf1478ca169dd57dfe2f53ba11e5167dff79274ff86e13b0",
       "source": "README.md",
       "agent_json": "docs/Entrypoints/README.agent.json",
-      "source_sha256": "e178e795621e06dba5543ce24e56749058e9993360756bd017026b5650b55b26",
+      "source_sha256": "8f209427c09bfe2932981aa1fc3eb9f99dbdf5aa37a47775560397d4342a91a8",
       "role": "overview"
     },
     {
@@ -245,7 +245,7 @@
       "document_id": "urn:iisacc:document:37275a1645233afa8a5a76154c80a812a2ec55ce4d5476bf6aaec9c7f745ddb2",
       "source": "docs/HostPlatforms.md",
       "agent_json": "docs/HostPlatforms.agent.json",
-      "source_sha256": "65568cffdf9add7e6e09017045a2f4e35e6d87444b8bbfe083a75b34c713343b",
+      "source_sha256": "b5dfc577cefa58f8c35637dab39ab5ce271a6af3ae74f9ea5b724ce2c0bb7e17",
       "role": "guide"
     },
     {
@@ -294,7 +294,7 @@
       "document_id": "urn:iisacc:document:758faedc48c4f91a873c359f50eb471456326aab6b6bb4b6665dab60db0281ae",
       "source": "docs/KeyboardFocusAndPressed.md",
       "agent_json": "docs/KeyboardFocusAndPressed.agent.json",
-      "source_sha256": "e6cbeac5396ab2d1db4fae90cacabb53f574f01ebf69a7a4605af1755c50977b",
+      "source_sha256": "ebed253667610ddeff4be7514aa5a151658043fca936f24d6f84a721b8b4cbfe",
       "role": "guide"
     },
     {

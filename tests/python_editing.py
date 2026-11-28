@@ -6,6 +6,12 @@ import iigui
 
 def run():
     library = iigui.Library(os.environ["IIGUI_PYTHON_LIBRARY"])
+    indicators = iigui.DesktopIndicatorPolicy(library)
+    assert indicators.execute("cocoa").status_text
+    assert indicators.execute("win32").status_icon
+    assert indicators.execute("win32").icon_overlay
+    assert indicators.execute("win32").badge
+    assert not indicators.execute("wayland").status_icon
     router = iigui.FocusedEditTargetRouter(library)
     targets = [iigui.EditTarget("canvas", "canvas", False, 63),
                iigui.EditTarget("editor", "text", True, 63)]

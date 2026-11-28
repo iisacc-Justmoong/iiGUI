@@ -25,6 +25,7 @@
 #define IIGUI_HOST_FAILURE_HANDLER_API 1
 #define IIGUI_HOST_APPLICATION_DRIVER_API 1
 #define IIGUI_HOST_DISPLAY_PIXELS_API 1
+#define IIGUI_HOST_DESKTOP_INDICATOR_API 1
 
 namespace ii::gui {
 // New headers must not silently link to a library without driver support.
@@ -99,6 +100,36 @@ struct HostCapabilities final {
 // Whether the compiled host has a distinct application foreground signal.
 [[nodiscard]] IIGUI_EXPORT bool supports_application_foreground() noexcept;
 [[nodiscard]] IIGUI_EXPORT bool supports_custom_window_chrome() noexcept;
+
+// Independent OS capabilities. A compiled backend may still reject an
+// individual request if its desktop session cannot provide the service.
+struct DesktopIndicatorCapabilities final {
+    bool icon_overlay=false, badge=false, status_icon=false, status_text=false, action_icon=false;
+};
+[[nodiscard]] IIGUI_EXPORT DesktopIndicatorCapabilities desktop_indicator_capabilities(HostBackend) noexcept;
+
+// Immutable presentation supplied by the application. The image is an
+// overlay on the original app artwork, positioned in normalized top-left
+// coordinates; a null image restores the artwork. The OS badge is separate.
+// Status callbacks execute on the Host's event loop and retire on close.
+struct DesktopIndicatorState final {
+    std::shared_ptr<const RasterImage> icon_overlay;
+    Rect icon_overlay_bounds{0,0,1,.2f};
+    std::string badge;
+    // Windows receives an application-rendered icon and accessible label;
+    // macOS uses the platform's numeric badge presentation instead.
+    std::shared_ptr<const RasterImage> badge_image;
+    std::string badge_accessibility;
+    bool status_visible=false;
+    std::string status_text, status_accessibility;
+    std::shared_ptr<const RasterImage> action_icon;
+    std::string action_accessibility;
+    runtime::Task activated, action_activated;
+    // An asynchronous OS service may fail after publication was accepted.
+    runtime::Task failed;
+};
+// Validates all text and normalized geometry without touching system state.
+[[nodiscard]] IIGUI_EXPORT bool valid_desktop_indicator(const DesktopIndicatorState&) noexcept;
 
 struct HostStats final {
     std::uint64_t dispatches = 0;
@@ -203,6 +234,9 @@ public:
     // Call synchronously from a primary-button press in a custom drag region.
     [[nodiscard]] core::Result<void> begin_window_drag();
     [[nodiscard]] core::Result<void> set_app_menu(std::vector<AppMenuItem>);
+    // Replace the primary application's indicators on the owner thread. An
+    // unsupported platform or failed preparation leaves its old state intact.
+    [[nodiscard]] core::Result<void> set_desktop_indicator(DesktopIndicatorState);
     [[nodiscard]] core::Result<void> set_title(std::string_view title);
     [[nodiscard]] core::Result<void> set_text(std::string_view text);
     [[nodiscard]] core::Result<void> set_content_size(Size size);

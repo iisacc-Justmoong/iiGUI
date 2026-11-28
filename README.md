@@ -29,6 +29,14 @@ and GUI host availability are distinct; embedded support does not imply a window
 system. [HelloHosts](../LVUI/example/HelloHosts) exercises the common C++23/LVUI path.
 Native builds and browser/device execution have separate verification evidence.
 
+Desktop hosts expose independently reported app-icon, badge and menu-bar or
+tray capabilities. macOS supplies all of them; Windows supplies app-icon
+overlays, a taskbar badge and tray actions with tooltip text. Windows small
+taskbar icon mode does not display overlays. The
+application supplies image data and callbacks, and the host retires its
+native entries on close. Python can inspect the capability policy without
+opening a window or changing an operating-system indicator.
+
 The minimal [Android LVUI Hello World](../LVUI/example/HelloAndroid) uses NDK
 NativeActivity, iiSDKCore and self-rendered Vulkan labels. The
 [Android guide](docs/AndroidHello.md) states its supported label subset and the

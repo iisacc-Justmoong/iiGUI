@@ -63,6 +63,35 @@ void check_pointer_buttons(State& state) {
                 static_cast<int>(input.kind), input.buttons, input.alt, input.meta);
     }
 }
+
+// Command shortcuts must not depend on the active text input language. The
+// synthetic Korean characters reproduce AppKit's Hangul input-source events.
+void check_edit_shortcuts(State& state) {
+    using Key = ii::gui::WidgetKey;
+    std::vector<ii::gui::WidgetInput> inputs;
+    ii::gui::detail::NativeWidgetSurface native_surface((__bridge void*)state.parent,
+        {.input = [&](ii::gui::WidgetInput input) { inputs.push_back(std::move(input)); }});
+    NSView* surface = state.parent.subviews.lastObject;
+    const auto key = [&](NSEventType type, NSEventModifierFlags flags, unsigned short code, NSString* text) {
+        auto event=[NSEvent keyEventWithType:type location:NSZeroPoint modifierFlags:flags
+            timestamp:0 windowNumber:state.window.windowNumber context:nil characters:text
+            charactersIgnoringModifiers:text isARepeat:NO keyCode:code];
+        if(type==NSEventTypeKeyDown)[surface keyDown:event];else [surface keyUp:event];
+    };
+    key(NSEventTypeKeyDown,NSEventModifierFlagCommand,6,@"ㅋ");
+    key(NSEventTypeKeyUp,NSEventModifierFlagCommand,6,@"ㅋ");
+    key(NSEventTypeKeyDown,NSEventModifierFlagCommand|NSEventModifierFlagShift,6,@"ㅋ");
+    key(NSEventTypeKeyDown,NSEventModifierFlagControl,16,@"ㅛ");
+    key(NSEventTypeKeyDown,NSEventModifierFlagCommand|NSEventModifierFlagOption,6,@"ㅋ");
+    key(NSEventTypeKeyDown,0,6,@"ㅋ");
+    key(NSEventTypeKeyDown,NSEventModifierFlagCommand,6,@"w");
+    key(NSEventTypeKeyDown,NSEventModifierFlagCommand,13,@"z");
+    if(inputs.size()!=8 || inputs[0].key!=Key::undo || inputs[1].key!=Key::undo ||
+       inputs[2].key!=Key::redo || inputs[3].key!=Key::redo ||
+       inputs[4].key!=Key::character || inputs[5].key!=Key::character ||
+       inputs[5].text!="ㅋ" || inputs[6].key!=Key::character || inputs[7].key!=Key::undo)
+        state.error="macOS edit shortcuts depend on the text input language";
+}
 }
 
 int main(int argc, char**) {
@@ -82,6 +111,7 @@ int main(int argc, char**) {
         state->host=std::make_unique<ii::gui::Host>();
         dispatch_async(dispatch_get_main_queue(), ^{
             check_pointer_buttons(*state);
+            check_edit_shortcuts(*state);
             auto opened=[state] {
                 state->opened=true;
                 auto mounted=state->host->mount_widgets([](ii::gui::WidgetBuilder& builder)->ii::core::Result<void>{
