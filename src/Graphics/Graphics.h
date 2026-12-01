@@ -11,7 +11,7 @@
 
 namespace ii::gui {
 // Bounds both retained widget composition and renderer per-layer resources.
-inline constexpr std::size_t maximum_canvas_overlays = 512;
+inline constexpr std::size_t maximum_canvas_overlays = 1024;
 // A bounded, acyclic set of separately rendered material sources per frame.
 inline constexpr std::size_t maximum_canvas_scenes = 64;
 inline constexpr std::size_t maximum_canvas_scene_layers = 4096;

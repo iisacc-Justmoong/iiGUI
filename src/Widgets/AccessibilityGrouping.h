@@ -11,10 +11,18 @@
 
 namespace ii::gui::detail {
 
-// Preserve the existing native host filter. A custom text provider or explicit
-// semantics always remains exposed, including on a structural widget.
+// Preserve custom text providers and meaningful explicit semantics. A native
+// image is backed by a layout root, so its empty image role is also decorative.
 [[nodiscard]] inline bool accessibility_structural_only(const WidgetSnapshot& node) noexcept {
-    if(node.text_input||node.accessibility_semantics)return false;
+    if(node.text_input)return false;
+    if(node.accessibility_semantics){
+        const auto& semantics=*node.accessibility_semantics;
+        return semantics.role==AccessibilityRole::image && semantics.name.empty() && semantics.description.empty() &&
+            node.accessibility_name.empty() && node.accessibility_description.empty();
+    }
+    // An image without a label carries no accessible information. Explicitly
+    // named images and custom semantics remain visible to assistive technology.
+    if(node.kind==WidgetKind::image&&node.accessibility_name.empty())return true;
     return node.kind==WidgetKind::vertical_stack||node.kind==WidgetKind::horizontal_stack||
         node.kind==WidgetKind::overlay_stack||node.kind==WidgetKind::absolute_stack||node.kind==WidgetKind::spacer||
         node.kind==WidgetKind::tab_bar||node.kind==WidgetKind::segmented_control||node.kind==WidgetKind::menu_divider;

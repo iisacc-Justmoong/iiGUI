@@ -35,7 +35,7 @@
       "document_id": "urn:iisacc:document:6bfbe724715aae3bff7c3f086bd140d6ace4e7df55fe148c65c36eb7d64beb01",
       "source": "docs/AccessibilitySemantics.md",
       "agent_json": "docs/AccessibilitySemantics.agent.json",
-      "source_sha256": "b8c006fd14261cefb16bb6e69e8ca475a486c8008f6f241d4a5aac8a21fef5b7",
+      "source_sha256": "d46774aadb246a2f5388c1d0c5dcf0521bd9beca73dddca1d66b9bab761eddfa",
       "role": "guide"
     },
     {
@@ -231,7 +231,7 @@
       "document_id": "urn:iisacc:document:3f68eb1674509cf3baf6a67244b719fc3fb5c98e68d1c23f05c6ef4aec174c18",
       "source": "docs/GpuSceneComposition.md",
       "agent_json": "docs/GpuSceneComposition.agent.json",
-      "source_sha256": "d59d46ed278c3f3284daf29ea5df81f598c901169eed4568f23a40296fa3303c",
+      "source_sha256": "34be6f53623dd1968370cf7c62c7e7ae91e37abac8c198415a1d151b805f3491",
       "role": "guide"
     },
     {

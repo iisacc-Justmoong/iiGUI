@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/GpuSceneComposition.md",
-    "sha256": "d59d46ed278c3f3284daf29ea5df81f598c901169eed4568f23a40296fa3303c",
-    "bytes": 6406,
-    "line_count": 76,
+    "sha256": "34be6f53623dd1968370cf7c62c7e7ae91e37abac8c198415a1d151b805f3491",
+    "bytes": 6960,
+    "line_count": 84,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -202,6 +202,36 @@
       "start_line": 73,
       "end_line": 76,
       "raw": "Windows·X11 호스트 텍스트는 공통 `HostLegacyText` 위젯 팩터리를 사용한다.\n기존 위젯 트리가 마운트된 경우 덮어쓰지 않고 busy를 반환하며, 같은 문자열의\n반복 설정은 변경을 생략한다. 공통 팩터리의 생성·변경·수명은 헤드리스 검사로\n검증하며, 이를 실제 플랫폼 출력의 증거로 취급하지 않는다.\n"
+    },
+    {
+      "id": "b000026",
+      "kind": "blank",
+      "start_line": 77,
+      "end_line": 77,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 78,
+      "end_line": 78,
+      "raw": "## 큰 위젯 장면의 계층 한도\n",
+      "level": 2,
+      "title": "큰 위젯 장면의 계층 한도",
+      "id": "b000027"
+    },
+    {
+      "id": "b000028",
+      "kind": "blank",
+      "start_line": 79,
+      "end_line": 79,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 80,
+      "end_line": 84,
+      "raw": "연간 달력처럼 수백 개의 독립적인 접근 가능한 위젯이 동시에 표시되는 장면은\n계층 수만으로 유효하지 않은 그리기 목록이 되어서는 안 된다. 루트 장면과 개별\n원본 장면의 계층 수는 각각 1024개로, 원본 장면의 전체 계층 수는 4096개로\n제한한다. 기존 색상·지오메트리·텍스트와 장면 그래프 검증은 유지한다. 한도 이내의 800개 일반 계층과 한도를 초과한 입력을\n각각 자동 검증한다.\n",
+      "id": "b000029"
     }
   ],
   "outline": [
@@ -228,6 +258,14 @@
       "title": "구현과 경계",
       "anchor": "구현과-경계",
       "start_line": 30
+    },
+    {
+      "block_id": "b000027",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "큰 위젯 장면의 계층 한도",
+      "anchor": "큰-위젯-장면의-계층-한도",
+      "start_line": 78
     }
   ],
   "indexes": {
@@ -236,6 +274,13 @@
         "block_id": "b000003",
         "line": 5,
         "text": "WebView를 내장하거나 버튼·레이블·입력마다 OS 컨트롤을 생성하지 않는다. OS는",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000009",
+        "line": 20,
+        "text": "텍스트·이미지·그림자·배경 캡처의 경계를 보존한다. 그림 요소와 효과가 전혀 없는",
         "basis": "lexical_match",
         "context": "paragraph"
       },
@@ -271,6 +316,13 @@
         "block_id": "b000025",
         "line": 76,
         "text": "검증하며, 이를 실제 플랫폼 출력의 증거로 취급하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000029",
+        "line": 84,
+        "text": "각각 자동 검증한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       }
@@ -316,7 +368,7 @@
     "tables": []
   },
   "provenance": {
-    "generator": "workspace-docs",
+    "generator": "codex-document-projection",
     "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true

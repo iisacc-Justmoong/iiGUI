@@ -341,5 +341,13 @@ void webgl_graph(){
     require(!detail::webgl_scene_plan(f,200,100,false),"WebGL admitted a cyclic source graph");
 }
 }
-int main(){try{ordering();source_reuse();geometry_batches();empty_layers();invalid_graphs();deep_graph();input_validation();source_render_inputs();effect_budget();vulkan_graph();direct3d_graph();webgl_graph();std::cout<<"CANVAS_SCENE_GRAPH_OK\n";}
+int main(){try{
+    // A year calendar can legitimately expose one independently accessible
+    // date per cell without exhausting the native surface's bounded layer list.
+    ii::gui::CanvasFrame calendar{.viewport={0,0,1600,960}};
+    calendar.overlays.resize(800);
+    for (auto& layer : calendar.overlays)
+        layer.texts.push_back({{0,0,20,20},"1",{1,1,1,1}});
+    require(ii::gui::valid_canvas(calendar), "An ordinary 800-layer calendar was rejected");
+    ordering();source_reuse();geometry_batches();empty_layers();invalid_graphs();deep_graph();input_validation();source_render_inputs();effect_budget();vulkan_graph();direct3d_graph();webgl_graph();std::cout<<"CANVAS_SCENE_GRAPH_OK\n";}
 catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}}

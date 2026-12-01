@@ -7,9 +7,11 @@
 #include <iiGUI/FontDatabase.h>
 #include "../Graphics/GraphicsValidation.h"
 #include "AccessibilityGrouping.h"
+#include "AccessibilityTree.h"
 #include <algorithm>
 #include <limits>
 #include <mutex>
+#include <unordered_map>
 
 namespace {
 using namespace ii::gui;
@@ -128,6 +130,7 @@ WidgetInput native_input(NSEvent* event,WidgetInputKind kind){
     }
     if(n.text_input)return n.multiline?NSAccessibilityTextAreaRole:NSAccessibilityTextFieldRole;
     switch(n.kind) {
+        case WidgetKind::content_host:return NSAccessibilityGroupRole;
         case WidgetKind::menu:return NSAccessibilityMenuRole;
         case WidgetKind::popover:return NSAccessibilityGroupRole;
         case WidgetKind::scroll_view:return NSAccessibilityScrollAreaRole;
@@ -277,6 +280,12 @@ WidgetInput native_input(NSEvent* event,WidgetInputKind kind){
     std::function<ii::core::Result<TextContent>(std::string_view,ii::gui::TextRange)> text_content;
     std::function<ii::core::Result<std::size_t>(std::string_view,double,double)> text_position;
     NSMutableDictionary<NSString*,IIGUIWidgetElement*>* peers;
+    // AppKit asks for the surface's children repeatedly during one traversal.
+    // Keep the assembled hierarchy until a widget or geometry invalidation;
+    // individual peers still read their current state when queried or invoked.
+    NSArray<IIGUIWidgetElement*>* accessibleRoots;
+    NSString* accessibleFocus;
+    std::unordered_map<std::string,WidgetSnapshot> accessibleSnapshots;
     NSString* marked;
     NSRange selection;
     NSTrackingArea* tracking;
@@ -285,6 +294,7 @@ WidgetInput native_input(NSEvent* event,WidgetInputKind kind){
     bool nativePointerHidden;
 }
 - (void)setNativePointerHidden:(bool)hidden;
+- (void)invalidateAccessibilityCache;
 @end
 @implementation IIGUIWidgetSurface
 - (BOOL)isFlipped { return YES; }
@@ -315,7 +325,8 @@ WidgetInput native_input(NSEvent* event,WidgetInputKind kind){
     (void)dirty; auto draw=paint;
     try { if(draw) draw(); } catch(...) { auto handler=failure; if(handler) handler(std::current_exception()); }
 }
-- (void)setFrameSize:(NSSize)size { [super setFrameSize:size]; self.needsDisplay=YES; }
+- (void)invalidateAccessibilityCache { accessibleRoots=nil;accessibleFocus=nil;accessibleSnapshots.clear(); }
+- (void)setFrameSize:(NSSize)size { [super setFrameSize:size]; [self invalidateAccessibilityCache]; self.needsDisplay=YES; }
 - (void)viewDidChangeBackingProperties { [super viewDidChangeBackingProperties]; self.needsDisplay=YES; }
 - (void)updateTrackingAreas {
     [super updateTrackingAreas]; if(tracking) [self removeTrackingArea:tracking];
@@ -429,6 +440,7 @@ WidgetInput native_input(NSEvent* event,WidgetInputKind kind){
 - (BOOL)isAccessibilityElement { return NO; }
 - (NSString*)accessibilityRole { return NSAccessibilityGroupRole; }
 - (NSArray*)accessibilityChildren {
+    if(accessibleRoots) return accessibleRoots;
     if(!peers) peers=[NSMutableDictionary new];
     auto current=snapshots?snapshots():std::vector<WidgetSnapshot>{}; auto result=[NSMutableArray new];
     // Hidden static widgets keep their identity. Removed activation generations
@@ -438,41 +450,54 @@ WidgetInput native_input(NSEvent* event,WidgetInputKind kind){
         auto peer=peers[key];peer->read={};peer->send={};peer->surface=nil;[peer->entries removeAllObjects];peer.accessibilityParent=nil;[peers removeObjectForKey:key];
     }
     for(IIGUIWidgetElement* peer in peers.allValues) {[peer->entries removeAllObjects];peer.accessibilityParent=nil;}
-    for(auto& item:current) {
-        if(!item.visible || item.input_blocked) continue;
-        if(ii::gui::detail::accessibility_structural_only(item)) continue;
+    const ii::gui::detail::AccessibilityTree projection(current);
+    for(std::size_t index=0;index<projection.size();++index) {
+        const auto& item=projection.node(index).snapshot;
         auto id=native(item.id); auto peer=peers[id];
         if(!peer) {
             peer=[IIGUIWidgetElement new];peer->entries=[NSMutableArray new]; peer->identity=item.id; peer->surface=self;
             __weak IIGUIWidgetSurface* weak=self; auto identity=item.id;
             peer->read=[weak,identity] {
-                IIGUIWidgetSurface* view=weak; if(view && view->lookup) return view->lookup(identity);
+                IIGUIWidgetSurface* view=weak;
+                if(view && view->accessibleRoots) {
+                    auto cached=view->accessibleSnapshots.find(identity);
+                    if(cached!=view->accessibleSnapshots.end()) return cached->second;
+                }
+                // A peer can be queried directly after invalidation, before
+                // AppKit asks for the new root list. In that case consult the
+                // live tree so values and action guards are never stale.
+                if(view && view->lookup) {
+                    auto snapshot=view->lookup(identity);
+                    if(snapshot.password){std::string{}.swap(snapshot.text);std::string{}.swap(snapshot.composition_text);}
+                    return snapshot;
+                }
                 return WidgetSnapshot{};
             };
             peer->send=send;peer->text_content=text_content;peers[id]=peer;
         }
         peer.accessibilityParent=self;
     }
-    const auto group_parents=ii::gui::detail::accessibility_group_parents(current);
-    for(std::size_t index=0;index<current.size();++index) {
-        const auto& item=current[index];
-        auto peer=peers[native(item.id)];if(!peer || !item.visible || item.input_blocked || !peer.accessibilityParent) continue;
-        IIGUIWidgetElement* group=nil;
-        if(group_parents[index])group=peers[native(current[*group_parents[index]].id)];
-        if(group&&group.accessibilityParent){
-            [group->entries addObject:peer];peer.accessibilityParent=group;}
-        else if(!item.popup_id.empty() && item.popup_id!=item.id) {
-            auto parent=peers[native(item.popup_id)];if(parent) {[parent->entries addObject:peer];peer.accessibilityParent=parent;}
+    for(std::size_t index=0;index<projection.size();++index) {
+        const auto& node=projection.node(index);
+        auto peer=peers[native(node.snapshot.id)];
+        if(node.parent) {
+            auto parent=peers[native(projection.node(*node.parent).snapshot.id)];
+            [parent->entries addObject:peer];peer.accessibilityParent=parent;
         } else [result addObject:peer];
     }
-    return result;
+    accessibleSnapshots.clear();accessibleSnapshots.reserve(current.size());
+    for(auto& item:current) {
+        auto id=item.id;
+        if(item.password){std::string{}.swap(item.text);std::string{}.swap(item.composition_text);}
+        accessibleSnapshots.emplace(std::move(id),std::move(item));
+    }
+    if(auto focus=projection.focus()) accessibleFocus=native(projection.node(*focus).snapshot.id);
+    accessibleRoots=[result copy];
+    return accessibleRoots;
 }
 - (id)accessibilityFocusedUIElement {
-    for(IIGUIWidgetElement* peer in self.accessibilityChildren) {
-        if(peer.isAccessibilityFocused) return peer;
-        for(IIGUIWidgetElement* child in peer->entries) if(child.isAccessibilityFocused) return child;
-    }
-    return self;
+    (void)self.accessibilityChildren;
+    return accessibleFocus ? peers[accessibleFocus] : self;
 }
 @end
 
@@ -526,12 +551,14 @@ NativeWidgetSurface::NativeWidgetSurface(void* value,WidgetSurfaceCallbacks call
     [view.window makeFirstResponder:view]; invalidate();
 }
 NativeWidgetSurface::~NativeWidgetSurface()=default;
-void NativeWidgetSurface::invalidate() { impl_->dirty=true;if(!impl_->paced) impl_->view.needsDisplay=YES; }
+void NativeWidgetSurface::invalidate() { [impl_->view invalidateAccessibilityCache];impl_->dirty=true;if(!impl_->paced) impl_->view.needsDisplay=YES; }
 void NativeWidgetSurface::accessibility_changed() {
+    [impl_->view invalidateAccessibilityCache];
     NSAccessibilityPostNotification(impl_->view,NSAccessibilityLayoutChangedNotification);
     NSAccessibilityPostNotification(impl_->view,NSAccessibilityFocusedUIElementChangedNotification);
 }
 void NativeWidgetSurface::accessibility_value_changed(std::string_view id) {
+    [impl_->view invalidateAccessibilityCache];
     auto peer=impl_->view->peers[native(id)];if(peer)NSAccessibilityPostNotification(peer,NSAccessibilityValueChangedNotification);
 }
 void NativeWidgetSurface::set_frame_paced(bool value) { impl_->paced=value;if(value) impl_->view.needsDisplay=NO;else invalidate(); }

@@ -92,6 +92,78 @@ void check_edit_shortcuts(State& state) {
        inputs[5].text!="ㅋ" || inputs[6].key!=Key::character || inputs[7].key!=Key::undo)
         state.error="macOS edit shortcuts depend on the text input language";
 }
+
+// AppKit can ask for the same root list hundreds of times while traversing a
+// large calendar. Reuse one projection but never use stale values after the
+// owner invalidates it; a retained peer may be queried before the next root.
+void check_accessibility_projection_cache(State& state) {
+    using namespace ii::gui;
+    std::vector<WidgetSnapshot> nodes;
+    for (int i=0;i<500;++i) {
+        WidgetSnapshot node{};node.id="day-"+std::to_string(i);node.text=node.id;
+        node.kind=WidgetKind::button;node.visible=node.enabled=node.attached=true;
+        nodes.push_back(std::move(node));
+    }
+    nodes[2].kind=WidgetKind::input_field;nodes[2].password=true;
+    nodes[2].text="private fixture";nodes[2].placeholder="Password";
+    int snapshots=0,lookups=0;
+    ii::gui::detail::NativeWidgetSurface native_surface((__bridge void*)state.parent,{
+        .accessibility=[&]{++snapshots;return nodes;},
+        .lookup=[&](std::string_view id){++lookups;for(const auto& node:nodes)if(node.id==id)return node;return WidgetSnapshot{};}
+    });
+    NSView* surface=state.parent.subviews.lastObject;
+    NSArray* first=[surface accessibilityChildren];
+    if(first.count!=500 || snapshots!=1) {state.error="macOS accessibility failed to build the large projection";return;}
+    id peer=first[0];
+    id secret=first[2];
+    if(![[secret accessibilityLabel] isEqualToString:@"Password"] || ![[secret accessibilityValue] isEqualToString:@""]) {
+        state.error="macOS accessibility exposed a password";return;
+    }
+    for(int i=0;i<20;++i) {
+        if([surface accessibilityChildren].count!=500 || ![[peer accessibilityLabel] isEqualToString:@"day-0"]) {
+            state.error="macOS accessibility did not preserve its root projection";return;
+        }
+    }
+    if(snapshots!=1 || lookups!=0) {state.error="macOS accessibility rebuilt a projection during traversal";return;}
+    nodes[0].text="changed";native_surface.invalidate();
+    if(![[peer accessibilityLabel] isEqualToString:@"changed"] || lookups!=1) {
+        state.error="A retained macOS accessibility peer read stale data";return;
+    }
+    if(![[secret accessibilityValue] isEqualToString:@""]) {
+        state.error="macOS accessibility exposed a password after invalidation";return;
+    }
+    nodes[1].visible=false;
+    if([surface accessibilityChildren].count!=499 || snapshots!=2) {
+        state.error="macOS accessibility did not rebuild after invalidation";return;
+    }
+    nodes[0].text="latest";native_surface.accessibility_value_changed("day-0");
+    if(![[peer accessibilityLabel] isEqualToString:@"latest"])
+        state.error="A macOS accessibility value notification left a stale snapshot";
+}
+
+// A large scroll area must be navigable as a parent with date children instead
+// of placing hundreds of unrelated nodes directly on the window surface.
+void check_accessibility_scroll_hierarchy(State& state) {
+    using namespace ii::gui;
+    std::vector<WidgetSnapshot> nodes;
+    WidgetSnapshot scroll{};scroll.id="year-scroll";scroll.kind=WidgetKind::scroll_view;
+    scroll.attached=scroll.visible=scroll.enabled=true;nodes.push_back(scroll);
+    for(int i=0;i<504;++i){WidgetSnapshot day{};day.id="date-"+std::to_string(i);day.parent_id="year-scroll";
+        day.text=day.id;day.kind=WidgetKind::button;day.attached=day.visible=day.enabled=true;nodes.push_back(std::move(day));}
+    nodes[43].focused=true;
+    std::string activated;
+    ii::gui::detail::NativeWidgetSurface native_surface((__bridge void*)state.parent,{
+        .input=[&](WidgetInput input){if(input.kind==WidgetInputKind::activate)activated=input.target;},
+        .accessibility=[&]{return nodes;},
+        .lookup=[&](std::string_view id){for(const auto& node:nodes)if(node.id==id)return node;return WidgetSnapshot{};}
+    });
+    NSView* surface=state.parent.subviews.lastObject;NSArray* roots=[surface accessibilityChildren];
+    if(roots.count!=1) {state.error="Scroll dates were flattened into the macOS window";return;}
+    id parent=roots[0];NSArray* children=[parent accessibilityChildren];
+    if(children.count!=504 || [surface accessibilityFocusedUIElement]!=children[42] || ![[children[42] accessibilityLabel] isEqualToString:@"date-42"] ||
+       ![children[42] accessibilityPerformPress] || activated!="date-42")
+        state.error="The macOS scroll accessibility hierarchy lost its date actions";
+}
 }
 
 int main(int argc, char**) {
@@ -112,6 +184,8 @@ int main(int argc, char**) {
         dispatch_async(dispatch_get_main_queue(), ^{
             check_pointer_buttons(*state);
             check_edit_shortcuts(*state);
+            check_accessibility_projection_cache(*state);
+            check_accessibility_scroll_hierarchy(*state);
             auto opened=[state] {
                 state->opened=true;
                 auto mounted=state->host->mount_widgets([](ii::gui::WidgetBuilder& builder)->ii::core::Result<void>{

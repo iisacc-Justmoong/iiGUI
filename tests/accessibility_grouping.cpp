@@ -25,6 +25,18 @@ void synthetic(){
             !detail::accessibility_structural_only(tabs),"The native host's existing structural filter changed");
     auto text_wrapper=section;text_wrapper.text_input=true;
     require(!detail::accessibility_structural_only(text_wrapper),"A wrapper's custom text provider was suppressed");
+    auto decoration=node("decoration","section",WidgetKind::image);
+    require(detail::accessibility_structural_only(decoration),"An unnamed decorative image was exposed");
+    decoration.accessibility_name="Calendar illustration";
+    require(!detail::accessibility_structural_only(decoration),"A named image was hidden from accessibility");
+    decoration.accessibility_name.clear();
+    // NativeImage uses a layout root with an image role, even for a purely
+    // decorative image. Exercise that actual representation as well.
+    decoration.kind=WidgetKind::absolute_stack;
+    decoration.accessibility_semantics=AccessibilitySemantics{.role=AccessibilityRole::image};
+    require(detail::accessibility_structural_only(decoration),"An unlabeled native image was exposed");
+    decoration.accessibility_semantics->description="Calendar illustration";
+    require(!detail::accessibility_structural_only(decoration),"A described image was hidden");
     auto first=node("first","tabs",WidgetKind::action_surface);first.action_role=ActionRole::tab;
     auto nested=node("nested","wrap",WidgetKind::action_surface);nested.action_role=ActionRole::tab;nested.selected=true;
     auto menu=node("menu","wrap",WidgetKind::vertical_stack);menu.accessibility_semantics=AccessibilitySemantics{.role=AccessibilityRole::menu};

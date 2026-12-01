@@ -23,7 +23,10 @@ struct VulkanScenePlan final {
 };
 inline std::size_t vulkan_descriptor_capacity(std::size_t current,std::size_t needed)noexcept {
     const auto desired=std::max(maximum_canvas_overlays+1,needed);
-    return current>=desired&&current-desired<=desired?current:desired;
+    // A pool created under an earlier, smaller baseline is still reusable if
+    // it can serve this frame; grow it only to the actual required size.
+    if(current&&(current<=desired||current-desired<=desired))return std::max(current,needed);
+    return desired;
 }
 
 // This is pure CPU planning; Vulkan handles, memory and synchronization stay
