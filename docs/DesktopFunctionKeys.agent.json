@@ -1,0 +1,119 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:46c7e7a368fdccd98f30c2ba9d1cffa0aefadc34b0bcac32cb32800eaa0ea076",
+  "project": {
+    "id": "urn:iisacc:project:SDK%2FiiGUI",
+    "name": "iiGUI",
+    "root": "SDK/iiGUI",
+    "kind": "sdk"
+  },
+  "source": {
+    "path": "docs/DesktopFunctionKeys.md",
+    "sha256": "7b7817672310c1fef928e065425e190e20db3d3d625cf73dcb7b3b2668e0dcef",
+    "bytes": 2557,
+    "line_count": 13,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "데스크톱 메뉴의 기능키 계약",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# 데스크톱 메뉴의 기능키 계약\n",
+      "level": 1,
+      "title": "데스크톱 메뉴의 기능키 계약"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "paragraph",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "상태: 코드 구현, 기능키·메뉴 모델 헤드리스 검사와 macOS·Windows·Linux Wayland·X11 대상 빌드 완료. 실제 플랫폼 실행은 별도이다. Windows와 Linux Wayland의 `AppShortcut.key`는 일반 문자 외에 `F1`부터 `F24`까지의 ASCII 이름을 기능키로 사용할 수 있다. 같은 이름은 메뉴 표시와 키 입력 경계에서 동일한 키를 의미하며 `F0`, `F01`, `F25`와 임의의 문자열은 기능키로 해석하지 않는다. 일반 문자 및 기존 수정자 해석은 유지한다.\n"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 5,
+      "raw": "Windows 네이티브 메뉴 가속기는 기능키 이름을 대응하는 가상 키에 연결한다. Wayland는 XKB 기능키를 `WidgetInput`의 키 입력에 동일한 ASCII 이름으로 전달하고 문자 입력 이벤트를 만들지 않는다. X11은 네이티브 메뉴와 위젯 입력 양쪽에서 같은 키심 변환을 사용하여 기능키, ASCII 문자·숫자·구두점과 지원하는 숫자 키패드의 메뉴 키를 전달한다. macOS 네이티브 메뉴는 Cocoa의 기능키 문자를 유지한다. 플랫폼 호스트와 콜백은 수명과 스레드 소유자가 기존 규칙에 따라 관리하며, 유효하지 않은 기능키가 다른 단축키로 오인되지 않아야 한다.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 6,
+      "end_line": 6,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "paragraph",
+      "start_line": 7,
+      "end_line": 7,
+      "raw": "검증은 기능키 이름의 경계, Windows 가상 키와 Wayland 키 이름의 순수 변환 및 실제 메뉴 구성 코드의 대상 플랫폼 컴파일을 포함한다. OS 창을 실행하거나 실제 키보드 이벤트를 조작한 결과를 의미하지 않는다.\n"
+    },
+    {
+      "id": "b000008",
+      "kind": "blank",
+      "start_line": 8,
+      "end_line": 8,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 9,
+      "end_line": 9,
+      "raw": "X11 입력 경계의 계약은 `F1`–`F24`, ASCII 영문자·숫자·구두점 및 숫자 키패드 키를 명시적인 메뉴 키 이름으로 전달하는 것이다. 기능키에는 문자 입력 이벤트를 합성하지 않고 기존 XIM 텍스트와 수정자 처리를 보존한다. 키심 변환은 디스플레이에 접근하지 않는 값 연산으로 검사하며 실제 X 서버 실행 검증은 별도이다.\n"
+    },
+    {
+      "id": "b000010",
+      "kind": "blank",
+      "start_line": 10,
+      "end_line": 10,
+      "raw": "\n"
+    },
+    {
+      "id": "b000011",
+      "kind": "paragraph",
+      "start_line": 11,
+      "end_line": 11,
+      "raw": "X11 메뉴의 GLib 신호 연결은 2.74 이전에도 사용 가능한 기본 플래그 값을 사용한다. 2026-12-04 순수 키 변환 헤드리스 검사와 iiSDKBuilder macOS arm64 및 Linux x86_64 X11 라이브러리 빌드·설치가 통과했다. 실제 X 서버 입력과 대상 OS 실행은 검증하지 않았다.\n"
+    },
+    {
+      "id": "b000012",
+      "kind": "blank",
+      "start_line": 12,
+      "end_line": 12,
+      "raw": "\n"
+    },
+    {
+      "id": "b000013",
+      "kind": "paragraph",
+      "start_line": 13,
+      "end_line": 13,
+      "raw": "동일한 소스의 iiGUI는 Windows x64와 Linux x86_64 Wayland에 대해서도 iiSDKBuilder로 다시 빌드·설치했다. 이 교차 빌드는 대상 컴퓨터의 네이티브 키 입력 실행 결과를 뜻하지 않는다.\n"
+    }
+  ]
+}

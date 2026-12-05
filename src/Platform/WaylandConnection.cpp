@@ -1,6 +1,7 @@
 #include <iiGUI/WaylandConnection.h>
 #include <iiGUI/WaylandPolicy.h>
 #include "DisplayPixelsPolicy.h"
+#include "DesktopFunctionKeys.h"
 #include <iiGUI/DesktopCommon.h>
 #include <iiGUI/PipeWrite.h>
 #include "WaylandPoll.h"
@@ -120,7 +121,8 @@ struct WaylandConnection::Impl final : WaylandWaitSource {
         value.key_repeat=repeating;
         value.numeric_keypad=symbol>=XKB_KEY_KP_Space&&symbol<=XKB_KEY_KP_Equal;
         char name[64]{};const auto name_count=xkb_keysym_to_utf8(symbol,name,sizeof(name));
-        if(name_count>1&&name_count<=int(sizeof(name))&&static_cast<unsigned char>(name[0])>=32)value.text.assign(name,std::size_t(name_count-1));
+        if(const auto function=xkb_function_key(symbol))value.text=*function;
+        else if(name_count>1&&name_count<=int(sizeof(name))&&static_cast<unsigned char>(name[0])>=32)value.text.assign(name,std::size_t(name_count-1));
         std::string text;
         if(down&&!value.control&&!value.alt&&!value.meta&&value.key!=WidgetKey::space){
             const auto count=xkb_state_key_get_utf8(keys,code+8,nullptr,0);

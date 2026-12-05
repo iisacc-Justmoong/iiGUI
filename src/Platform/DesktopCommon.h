@@ -32,7 +32,7 @@ inline bool valid_menu(const std::vector<AppMenuItem>& menu){
     std::set<std::string> ids;std::size_t count=0;
     const auto walk=[&](auto&& self,const std::vector<AppMenuItem>& items,unsigned depth)->bool{
         if(depth>8)return false;
-        for(const auto& item:items){if(++count>512||!valid_title(item.title)||!valid_title(item.id)||(!item.separator&&(item.id.empty()||!ids.insert(item.id).second)))return false;
+        for(const auto& item:items){if(++count>AppMenuItem::maximum_tree_items||!valid_title(item.title)||!valid_title(item.id)||(!item.separator&&(item.id.empty()||!ids.insert(item.id).second)))return false;
             if(item.shortcut&&(item.shortcut->key.empty()||item.shortcut->key.size()>16||!valid_title(item.shortcut->key)))return false;
             if(!self(self,item.children,depth+1))return false;}
         return true;};return walk(walk,menu,0);

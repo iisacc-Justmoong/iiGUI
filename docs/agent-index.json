@@ -406,7 +406,7 @@
       "document_id": "urn:iisacc:document:3ca137bd019282d4d77a813d3611f7b93b2813854f88abd6aeac83254b351beb",
       "source": "docs/README.md",
       "agent_json": "docs/README.agent.json",
-      "source_sha256": "ee3a6872c1be221f8cc946267854f00fe86fafce71f8fcaf027b495a1f5c27f8",
+      "source_sha256": "d5a9ca08bc3448a0c65842c0ba712a26718ed508c58354a2a1844f9a6e619015",
       "role": "overview"
     },
     {
@@ -653,6 +653,20 @@
       "agent_json": "docs/Mirrors/Example/README.agent.json",
       "source_sha256": "e2757c8ce1d4ddb69c57ffbb5f2a2791ca20cd2b333bff4588d342635e011f8b",
       "role": "overview"
+    },
+    {
+      "document_id": "urn:iisacc:document:46c7e7a368fdccd98f30c2ba9d1cffa0aefadc34b0bcac32cb32800eaa0ea076",
+      "source": "docs/DesktopFunctionKeys.md",
+      "agent_json": "docs/DesktopFunctionKeys.agent.json",
+      "source_sha256": "7b7817672310c1fef928e065425e190e20db3d3d625cf73dcb7b3b2668e0dcef",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:228e6302274eb20218e312fafa7946451d4f8137cc2768c0bb0f889bed5bfaaf",
+      "source": "docs/DesktopMenuCapacity.md",
+      "agent_json": "docs/DesktopMenuCapacity.agent.json",
+      "source_sha256": "726a125c36bc468a8d3766137ebb22be339b5595303b895a77f95ce3da19255e",
+      "role": "guide"
     }
   ],
   "layout": {

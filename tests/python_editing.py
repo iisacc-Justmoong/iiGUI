@@ -6,6 +6,7 @@ import iigui
 
 def run():
     library = iigui.Library(os.environ["IIGUI_PYTHON_LIBRARY"])
+    assert iigui.DesktopMenuCapacity(library).execute() == 4096
     indicators = iigui.DesktopIndicatorPolicy(library)
     assert indicators.execute("cocoa").status_text
     assert indicators.execute("win32").status_icon

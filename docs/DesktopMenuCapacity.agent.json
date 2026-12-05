@@ -1,0 +1,91 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:228e6302274eb20218e312fafa7946451d4f8137cc2768c0bb0f889bed5bfaaf",
+  "project": {
+    "id": "urn:iisacc:project:SDK%2FiiGUI",
+    "name": "iiGUI",
+    "root": "SDK/iiGUI",
+    "kind": "sdk"
+  },
+  "source": {
+    "path": "docs/DesktopMenuCapacity.md",
+    "sha256": "726a125c36bc468a8d3766137ebb22be339b5595303b895a77f95ce3da19255e",
+    "bytes": 1918,
+    "line_count": 9,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "데스크톱 메뉴 용량",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# 데스크톱 애플리케이션 메뉴의 용량 계약\n",
+      "level": 1,
+      "title": "데스크톱 애플리케이션 메뉴의 용량 계약"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "paragraph",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "상태: 공통 네이티브 메뉴 검증기의 한도를 4096개로 변경했다. macOS arm64 빌드와 관련 자동 검사 6개, Windows x64 및 Linux x86-64 Wayland·X11 교차 빌드를 통과했다. 대상 운영체제에서 앱이나 실제 메뉴는 실행하지 않았다. Congregation의 기본 메뉴가 이미 483개 항목을 사용하므로 요청된 메뉴 기능을 추가하려면 앱이 임의로 기능을 숨기지 않고 더 큰 메뉴를 안전하게 전달할 수 있어야 한다.\n"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 5,
+      "raw": "데스크톱 메뉴 트리는 구분선과 하위 메뉴를 포함하여 최대 4096개 항목을 허용한다. 4097개 이상, 깊이 8을 초과하는 하위 트리, 중복된 비구분선 식별자, 유효하지 않은 UTF-8이나 단축키는 오류로 거부하고 이전 메뉴와 콜백을 보존한다. 현재 512개 이하의 메뉴, 플랫폼의 수정자·기능키 및 소유권·스레드 계약은 변경하지 않는다. 앱은 같은 공개 용량 값을 사용하여 동적 목록을 구성한다.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 6,
+      "end_line": 6,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "paragraph",
+      "start_line": 7,
+      "end_line": 7,
+      "raw": "Windows의 명령 식별자는 기존 시작값과 최대 항목 수의 합이 16비트 가속기 식별자 범위 안에 있어야 한다. macOS, Windows, Linux Wayland 및 X11의 공통 검증 경계를 같은 순수 값 검사로 확인하고 대상별 전체 라이브러리를 빌드한다. 실제 창을 띄우거나 운영체제 메뉴를 수동 조작하는 검사는 포함하지 않는다.\n"
+    },
+    {
+      "id": "b000008",
+      "kind": "blank",
+      "start_line": 8,
+      "end_line": 8,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 9,
+      "end_line": 9,
+      "raw": "공개 조회는 C++의 `AppMenuItem::maximum_tree_items`, C의 `iigui_desktop_menu_capacity`, Python의 `DesktopMenuCapacity.execute()`가 같은 컴파일된 값을 반환한다. 조회는 창·운영체제 메뉴·전역 변경을 일으키지 않으며 Python 호출자는 기존 iiGUI 라이브러리를 명시적으로 제공한다. C·Python 조회는 `IIGUI_BUILD_PYTHON`으로 브리지를 빌드한 구성에서 제공한다.\n"
+    }
+  ]
+}

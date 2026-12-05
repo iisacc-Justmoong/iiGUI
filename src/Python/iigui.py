@@ -105,6 +105,21 @@ class DesktopIndicatorCapabilities:
     action_icon: bool
 
 
+class DesktopMenuCapacity:
+    """Read the compiled menu-tree bound without opening a desktop or window."""
+
+    def __init__(self, library):
+        """Retain the caller-supplied native library for this query's lifetime."""
+        self.library = library
+
+    def execute(self):
+        """Return the host-independent bound without creating or changing a menu."""
+        query = self.library.native.iigui_desktop_menu_capacity
+        query.argtypes = []
+        query.restype = ctypes.c_size_t
+        return query()
+
+
 class DesktopIndicatorPolicy:
     """Inspect a named backend without creating windows or system indicators."""
 

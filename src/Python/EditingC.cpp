@@ -1,5 +1,6 @@
 #include "EditingC.h"
 #include <iiGUI/EditTargets.h>
+#include <iiGUI/Desktop.h>
 #include <iiGUI/CanvasClipboard.h>
 #include <iiGUI/MobilePresentationHostAdapter.h>
 #include "../Platform/DesktopIndicatorPolicy.h"
@@ -38,6 +39,8 @@ template<class T> T take(ii::core::Result<T> result) {
 
 extern "C" {
 uint32_t iigui_editing_abi_version(void) { return 1; }
+// This value-only query does not create a host, retain state or access the OS.
+size_t iigui_desktop_menu_capacity(void) { return ii::gui::AppMenuItem::maximum_tree_items; }
 int iigui_desktop_indicator_capabilities(int backend,uint32_t* output,char* error,size_t capacity) {
     return guarded(error,capacity,[&] {
         if(!output || backend<0 || backend>static_cast<int>(HostBackend::none)) throw std::invalid_argument("Invalid desktop backend");

@@ -18,6 +18,8 @@ typedef struct iigui_edit_target { iigui_bytes id; int kind; int focused; uint32
 typedef struct iigui_clipboard_format { iigui_bytes mime; iigui_bytes bytes; } iigui_clipboard_format;
 
 IIGUI_PYTHON_EXPORT uint32_t iigui_editing_abi_version(void);
+/* Return the shared tree limit without opening or inspecting a desktop. */
+IIGUI_PYTHON_EXPORT size_t iigui_desktop_menu_capacity(void);
 IIGUI_PYTHON_EXPORT int iigui_route_edit(const iigui_edit_target*, size_t, int, ptrdiff_t*, char*, size_t);
 IIGUI_PYTHON_EXPORT int iigui_text_action(int, uint32_t, size_t, size_t, iigui_bytes, iigui_bytes,
     int*, int*, char*, size_t, char*, size_t);

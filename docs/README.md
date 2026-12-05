@@ -98,3 +98,5 @@ Markdown is the maintained human source. Agent JSON is a structured, source-trac
 - Document: [`docs/text-raster.md`](text-raster.md); Agent JSON: [JSON](text-raster.agent.json)
 - Document: [`example/README.md`](../example/README.md); Agent JSON: [JSON](Mirrors/Example/README.agent.json)
 <!-- workspace-docs:document-map:end -->
+
+네이티브 메뉴 크기와 공개 조회 계약은 [데스크톱 메뉴 용량](DesktopMenuCapacity.md)과 [에이전트 문서](DesktopMenuCapacity.agent.json)에 기록한다.

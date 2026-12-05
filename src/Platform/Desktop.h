@@ -35,6 +35,10 @@ using FileDialogCompletion=std::function<void(core::Result<FileDialogSelection>)
 enum class WindowAction { restore,minimize,maximize,toggle_fullscreen,raise,toggle_maximize };
 struct AppShortcut final {std::string key;bool control=false,alt=false,shift=false,meta=true;};
 struct AppMenuItem final {
+    // The complete desktop tree, including submenu owners and separators, is
+    // bounded before any host resource is replaced. The Windows command-ID
+    // range and all desktop adapters can represent this many entries.
+    static constexpr std::size_t maximum_tree_items = 4096;
     std::string id,title;
     bool enabled=true,checked=false,separator=false;
     std::optional<AppShortcut> shortcut;

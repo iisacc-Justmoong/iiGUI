@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/README.md",
-    "sha256": "b1e5a82da9b3e581173fdbed5ebf7ceb5c189cbd9b1b63405bd20f8aa3dfd813",
-    "bytes": 9374,
-    "line_count": 100,
+    "sha256": "d5a9ca08bc3448a0c65842c0ba712a26718ed508c58354a2a1844f9a6e619015",
+    "bytes": 9556,
+    "line_count": 102,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -561,6 +561,20 @@
       "start_line": 100,
       "end_line": 100,
       "raw": "<!-- workspace-docs:document-map:end -->\n"
+    },
+    {
+      "id": "b000012",
+      "kind": "blank",
+      "start_line": 101,
+      "end_line": 101,
+      "raw": "\n"
+    },
+    {
+      "id": "b000013",
+      "kind": "paragraph",
+      "start_line": 102,
+      "end_line": 102,
+      "raw": "네이티브 메뉴 크기와 공개 조회 계약은 [데스크톱 메뉴 용량](DesktopMenuCapacity.md)과 [에이전트 문서](DesktopMenuCapacity.agent.json)에 기록한다.\n"
     }
   ],
   "outline": [

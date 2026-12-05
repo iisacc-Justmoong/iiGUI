@@ -4,6 +4,7 @@
 #include <iiGUI/DesktopCommon.h>
 #include <iiGUI/NativeDesktop_p.hpp>
 #include <iiGUI/XInputPenState.h>
+#include "../Platform/DesktopFunctionKeys.h"
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/Xatom.h>
@@ -171,11 +172,17 @@ struct NativeWidgetSurface::Impl final {
         case MotionNotify:{if(xi)return true;auto value=input(WidgetInputKind::pointer_move,event.xmotion.state,event.xmotion.time);value.x=event.xmotion.x/dpi();value.y=event.xmotion.y/dpi();value.buttons=((event.xmotion.state&Button1Mask)?1:0)|((event.xmotion.state&Button3Mask)?2:0)|((event.xmotion.state&Button2Mask)?4:0);send(std::move(value));return true;}
         case ButtonPress:case ButtonRelease:{if(xi)return true;const bool down=event.type==ButtonPress;const auto button=event.xbutton.button;auto value=input(button>=4&&button<=7?WidgetInputKind::scroll:down?WidgetInputKind::pointer_down:WidgetInputKind::pointer_up,event.xbutton.state,event.xbutton.time);value.x=event.xbutton.x/dpi();value.y=event.xbutton.y/dpi();if(button>=4&&button<=7){if(!down)return true;if(button<6)value.scroll_y=button==4?48:-48;else value.scroll_x=button==6?48:-48;}else{value.buttons=down?(button==1?1:button==3?2:4):0;if(down){XSetInputFocus(display,parent,RevertToParent,CurrentTime);XGrabPointer(display,parent,False,PointerMotionMask|ButtonReleaseMask,GrabModeAsync,GrabModeAsync,None,None,CurrentTime);}else XUngrabPointer(display,CurrentTime);}send(std::move(value));return true;}
         case KeyPress:case KeyRelease:{KeySym symbol=0;Status status=0;std::vector<char> bytes(128);int count=0;if(context&&event.type==KeyPress){count=Xutf8LookupString(context,&event.xkey,bytes.data(),int(bytes.size()),&symbol,&status);if(status==XBufferOverflow&&(count<=0||count>65536))return true;if(status==XBufferOverflow&&count<=65536){bytes.resize(std::size_t(count)+1);count=Xutf8LookupString(context,&event.xkey,bytes.data(),int(bytes.size()),&symbol,&status);}}else count=XLookupString(&event.xkey,bytes.data(),int(bytes.size()),&symbol,nullptr);
-            auto value=input(event.type==KeyPress?WidgetInputKind::key_down:WidgetInputKind::key_up,event.xkey.state,event.xkey.time);value.key=key(symbol);if(symbol>=XK_A&&symbol<=XK_Z)value.text=std::string(1,char('a'+symbol-XK_A));else if(symbol>=XK_a&&symbol<=XK_z)value.text=std::string(1,char(symbol));else if(symbol==XK_plus||symbol==XK_equal)value.text="+";else if(symbol==XK_minus)value.text="-";
+            // Use the unshifted keysym for menu identity while keeping XIM's
+            // resolved symbol and byte stream for widget and text handling.
+            const auto base_symbol=XLookupKeysym(&event.xkey,0);
+            auto value=input(event.type==KeyPress?WidgetInputKind::key_down:WidgetInputKind::key_up,event.xkey.state,event.xkey.time);value.key=key(symbol);
+            if(auto shortcut=x11_shortcut_key(base_symbol))value.text=*shortcut;
+            else if(auto shortcut=x11_shortcut_key(symbol))value.text=*shortcut;
+            value.numeric_keypad=symbol>=XK_KP_Space&&symbol<=XK_KP_Equal;
             if(event.type==KeyPress&&value.control&&editor()&&value.text=="a")value.key=WidgetKey::select_all;
             if(event.type==KeyPress&&value.control&&editor()&&(value.text=="c"||value.text=="x")){auto field=editor();if(field&&field->kind!=WidgetKind::input_field){value.key=value.text=="c"?WidgetKey::copy:WidgetKey::cut;send(std::move(value));return true;}if(field&&!field->password){const auto selection=field->text_selection;std::size_t units=0,begin=field->text.size(),end=begin;for(std::size_t i=0;i<field->text.size();){if(units==selection.location)begin=i;if(units==selection.location+selection.length){end=i;break;}const auto byte=static_cast<unsigned char>(field->text[i]);const std::size_t length=byte<0x80?1:byte<0xe0?2:byte<0xf0?3:4;units+=length==4?2:1;i+=length;if(i==field->text.size())end=i;}if(begin<=end)(void)write_clipboard({.text=field->text.substr(begin,end-begin)});}if(value.text=="c")return true;value.key=WidgetKey::cut;}
             if(event.type==KeyPress&&value.control&&editor()&&value.text=="v"){auto clipboard=read_clipboard();if(clipboard){if(editor()->kind==WidgetKind::input_field)send({.kind=WidgetInputKind::text,.text=clipboard->text});else send({.kind=WidgetInputKind::text,.content=std::make_shared<const ClipboardContent>(std::move(*clipboard))});}return true;}
-            send(std::move(value));if(event.type==KeyPress&&!(event.xkey.state&(ControlMask|Mod1Mask|Mod4Mask))&&count>0&&static_cast<unsigned char>(bytes[0])>=32)send({.kind=WidgetInputKind::text,.text=std::string(bytes.data(),std::size_t(count))});return true;}
+            send(std::move(value));if(event.type==KeyPress&&!xkb_function_key(base_symbol)&&!xkb_function_key(symbol)&&!(event.xkey.state&(ControlMask|Mod1Mask|Mod4Mask))&&count>0&&static_cast<unsigned char>(bytes[0])>=32)send({.kind=WidgetInputKind::text,.text=std::string(bytes.data(),std::size_t(count))});return true;}
         default:return false;
         }
     }
