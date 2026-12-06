@@ -24,12 +24,20 @@ struct WidgetFrameHooks final {
     // Root external views coalesce this signal on their supplied event loop.
     std::function<void()> invalidated;
 };
+// The SDK does not install this internal header. Test-only shared packages may
+// export precisely the surface used by same-version headless widget harnesses;
+// default production packages retain hidden implementation symbols.
+#if defined(IIGUI_HEADLESS_WIDGET_TEST_API)
+#define IIGUI_WIDGET_TEST_API IIGUI_EXPORT
+#else
+#define IIGUI_WIDGET_TEST_API
+#endif
 class WidgetState final : public std::enable_shared_from_this<WidgetState> {
 public:
     // invoke is the synchronous owner-thread Host exception/admission barrier;
     // it must complete or reject work before returning, never queue it.
-    explicit WidgetState(std::function<void(runtime::Task)> invoke, WidgetAppearance = {},WidgetFrameHooks = {});
-    ~WidgetState();
+    IIGUI_WIDGET_TEST_API explicit WidgetState(std::function<void(runtime::Task)> invoke, WidgetAppearance = {},WidgetFrameHooks = {});
+    IIGUI_WIDGET_TEST_API ~WidgetState();
     [[nodiscard]] core::Result<void> ready() const;
     [[nodiscard]] core::Result<void> construct(WidgetFactory);
     // Complete a surface-independent widget tree after factory construction.
@@ -55,7 +63,7 @@ public:
     [[nodiscard]] core::Result<Widget> progress(Widget, std::string_view, ProgressOptions);
     [[nodiscard]] core::Result<Widget> absolute_stack(Widget,std::string_view,Size);
     [[nodiscard]] core::Result<Widget> scroll_view(Widget,std::string_view,ScrollOptions);
-    [[nodiscard]] core::Result<Widget> content_host(Widget,std::string_view,Size);
+    [[nodiscard]] IIGUI_WIDGET_TEST_API core::Result<Widget> content_host(Widget,std::string_view,Size);
     [[nodiscard]] core::Result<Widget> action_surface(Widget,std::string_view,ActionOptions,runtime::Task);
     [[nodiscard]] core::Result<void> action_options(std::size_t,ActionOptions);
     [[nodiscard]] core::Result<ActionOptions> action_options(std::size_t)const;
@@ -85,7 +93,7 @@ public:
     void commit_publication() noexcept;
     [[nodiscard]] core::Result<void> on_retire(runtime::Task);
     void close() noexcept;
-    [[nodiscard]] core::Result<Widget> find(std::string_view);
+    [[nodiscard]] IIGUI_WIDGET_TEST_API core::Result<Widget> find(std::string_view);
     [[nodiscard]] core::Result<WidgetSnapshot> snapshot(std::size_t);
     [[nodiscard]] core::Result<WidgetPlacement> placement(std::size_t)const;
     [[nodiscard]] core::Result<CanvasScene> snapshot_scene(std::size_t);
@@ -97,13 +105,13 @@ public:
     [[nodiscard]] core::Result<Size> measure(std::size_t,double);
     [[nodiscard]] core::Result<void> observe_interaction(std::size_t,std::shared_ptr<const WidgetInteractionPort>);
     [[nodiscard]] core::Result<void> interaction_handler(std::size_t,WidgetInteractionHandler);
-    [[nodiscard]] core::Result<std::vector<WidgetSnapshot>> snapshots();
+    [[nodiscard]] IIGUI_WIDGET_TEST_API core::Result<std::vector<WidgetSnapshot>> snapshots();
     [[nodiscard]] core::Result<std::optional<WidgetSnapshot>> focused_text_editor();
     // Includes virtual accessibility children without adding retained widgets.
     [[nodiscard]] core::Result<std::vector<WidgetSnapshot>> accessibility_snapshots();
     [[nodiscard]] core::Result<WidgetSnapshot> accessibility_snapshot(std::string_view);
     // Owner-thread, bounded scene inspection. Does not create an OS surface.
-    [[nodiscard]] core::Result<CanvasFrame> drawing_snapshot(Size);
+    [[nodiscard]] IIGUI_WIDGET_TEST_API core::Result<CanvasFrame> drawing_snapshot(Size);
     // Probe a finger gesture through embedded views without mutating input.
     [[nodiscard]] bool touch_scrollable_at(double x, double y);
     [[nodiscard]] core::Result<void> text(std::size_t, std::string_view);
@@ -261,4 +269,5 @@ private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+#undef IIGUI_WIDGET_TEST_API
 } // namespace ii::gui::detail

@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/README.md",
-    "sha256": "d5a9ca08bc3448a0c65842c0ba712a26718ed508c58354a2a1844f9a6e619015",
-    "bytes": 9556,
-    "line_count": 102,
+    "sha256": "d1e81d5884e86212e987c805ffbad49e407b1fde2aa889765a4635bfecf143bb",
+    "bytes": 9726,
+    "line_count": 104,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -575,6 +575,20 @@
       "start_line": 102,
       "end_line": 102,
       "raw": "네이티브 메뉴 크기와 공개 조회 계약은 [데스크톱 메뉴 용량](DesktopMenuCapacity.md)과 [에이전트 문서](DesktopMenuCapacity.agent.json)에 기록한다.\n"
+    },
+    {
+      "id": "b000014",
+      "kind": "blank",
+      "start_line": 103,
+      "end_line": 103,
+      "raw": "\n"
+    },
+    {
+      "id": "b000015",
+      "kind": "paragraph",
+      "start_line": 104,
+      "end_line": 104,
+      "raw": "내부 위젯 트리의 선택형 테스트 지원: [사람용 계약](HEADLESS_WIDGET_TEST_SUPPORT.md), [에이전트 계약](HEADLESS_WIDGET_TEST_SUPPORT.agent.json).\n"
     }
   ],
   "outline": [
@@ -1830,6 +1844,34 @@
         "target": "Mirrors/Example/README.agent.json",
         "kind": "relative",
         "line": 99
+      },
+      {
+        "block_id": "b000013",
+        "label": "데스크톱 메뉴 용량",
+        "target": "DesktopMenuCapacity.md",
+        "kind": "relative",
+        "line": 102
+      },
+      {
+        "block_id": "b000013",
+        "label": "에이전트 문서",
+        "target": "DesktopMenuCapacity.agent.json",
+        "kind": "relative",
+        "line": 102
+      },
+      {
+        "block_id": "b000015",
+        "label": "사람용 계약",
+        "target": "HEADLESS_WIDGET_TEST_SUPPORT.md",
+        "kind": "relative",
+        "line": 104
+      },
+      {
+        "block_id": "b000015",
+        "label": "에이전트 계약",
+        "target": "HEADLESS_WIDGET_TEST_SUPPORT.agent.json",
+        "kind": "relative",
+        "line": 104
       }
     ],
     "tables": []

@@ -406,7 +406,7 @@
       "document_id": "urn:iisacc:document:3ca137bd019282d4d77a813d3611f7b93b2813854f88abd6aeac83254b351beb",
       "source": "docs/README.md",
       "agent_json": "docs/README.agent.json",
-      "source_sha256": "d5a9ca08bc3448a0c65842c0ba712a26718ed508c58354a2a1844f9a6e619015",
+      "source_sha256": "d1e81d5884e86212e987c805ffbad49e407b1fde2aa889765a4635bfecf143bb",
       "role": "overview"
     },
     {
@@ -666,6 +666,13 @@
       "source": "docs/DesktopMenuCapacity.md",
       "agent_json": "docs/DesktopMenuCapacity.agent.json",
       "source_sha256": "726a125c36bc468a8d3766137ebb22be339b5595303b895a77f95ce3da19255e",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:304336f9295e06844b2f19fb8d503374056c4761993b8fd2ee8a1c0a6e0f3e97",
+      "source": "docs/HEADLESS_WIDGET_TEST_SUPPORT.md",
+      "agent_json": "docs/HEADLESS_WIDGET_TEST_SUPPORT.agent.json",
+      "source_sha256": "0034a6c9f63282b7e3098fcd74aaac4b26e9debd9aa2d4080ace731d0b731e86",
       "role": "guide"
     }
   ],

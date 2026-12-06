@@ -100,3 +100,5 @@ Markdown is the maintained human source. Agent JSON is a structured, source-trac
 <!-- workspace-docs:document-map:end -->
 
 네이티브 메뉴 크기와 공개 조회 계약은 [데스크톱 메뉴 용량](DesktopMenuCapacity.md)과 [에이전트 문서](DesktopMenuCapacity.agent.json)에 기록한다.
+
+내부 위젯 트리의 선택형 테스트 지원: [사람용 계약](HEADLESS_WIDGET_TEST_SUPPORT.md), [에이전트 계약](HEADLESS_WIDGET_TEST_SUPPORT.agent.json).
