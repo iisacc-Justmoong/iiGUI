@@ -168,11 +168,9 @@ uses its platform window system directly. Qt, SDL, a WebView and a JavaScript en
 are not used. Standard C/C++ runtime libraries
 and native system libraries remain normal deployment dependencies.
 
-| Target | Private backend | Requirements |
-|---|---|---|
-| Windows | Win32, DirectWrite/Direct2D text, Direct3D 11 flip presentation, wake event/deadline timer | Windows 10 1703+; C++23 compiler/Windows SDK; D3D feature level 11.0 device; Vulkan loader/driver for fallback |
-| macOS | AppKit/CoreText text, Metal/CAMetalLayer, CFRunLoop wake/deadline sources | Xcode/Command Line Tools; logged-in WindowServer; Metal GPU; Vulkan/MoltenVK for fallback |
-| Linux | Direct Wayland, Pango/Cairo text, Vulkan, eventfd/poll | Wayland compositor, fonts, Vulkan graphics/presentation driver for canvas |
+- Windows backend: Win32, DirectWrite/Direct2D text, Direct3D 11 flip presentation and wake event/deadline timer. Requirements: Windows 10 1703+, C++23 compiler and Windows SDK, D3D feature level 11.0 device, and Vulkan loader/driver for fallback.
+- macOS backend: AppKit/CoreText text, Metal/CAMetalLayer and CFRunLoop wake/deadline sources. Requirements: Xcode or Command Line Tools, a logged-in WindowServer, Metal GPU, and Vulkan/MoltenVK for fallback.
+- Linux backend: direct Wayland, Pango/Cairo text, Vulkan and eventfd/poll. Requirements: Wayland compositor, fonts and a Vulkan graphics/presentation driver for canvas.
 
 The direct Wayland source supports an independent application driver and
 multiple window connections. Its current multi-window changes have been checked
@@ -361,9 +359,6 @@ The copyright notice is `Copyright (c) 2026 iisacc`. Attribution for this
 distribution is in [NOTICE](NOTICE). The Korean statement of the same policy
 is [docs/License.md](docs/License.md).
 
-iisacc products are licensed under the GNU Affero General
-Public License version 3 or later (AGPL-3.0-or-later).
-
 Third-party and vendored code, libraries, fonts, tools, and model weights
 keep their original licenses.
 
@@ -440,3 +435,10 @@ Source and adjacent headers are organized by responsibility under `src/`; instal
 - Human documentation: [documentation index](docs/README.md).
 - Structured agent documentation: [agent index](docs/agent-index.json).
 <!-- workspace-docs:readme:end -->
+
+---
+수정: Codex (GPT-6) · 2026-12-09 22:51 KST · 모듈·제품 라이선스 범위와 플랫폼 목록 정리
+
+## 작성·변경 기록
+
+- 변경: Codex | 2026-12-09T22:51:00+09:00 | 모듈·제품 라이선스 범위와 플랫폼 목록 정리.

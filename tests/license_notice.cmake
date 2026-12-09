@@ -78,3 +78,8 @@ if(NOT _utf8 MATCHES "MIT")
 endif()
 
 message(STATUS "iiGUI Apache-2.0 license files, notices, and package SPDX metadata match")
+
+# An SDK's grant cannot assign a license to separately distributed products.
+if("${_notice}${_readme}${_korean}${_agent}" MATCHES "AGPL-3\.0-or-later")
+    message(FATAL_ERROR "The module notice must not impose a blanket product license")
+endif()
