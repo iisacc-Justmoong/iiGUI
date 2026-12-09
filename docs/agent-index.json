@@ -14,14 +14,14 @@
       "document_id": "urn:iisacc:document:559915b423c4b3db66aaf34b84d956ed8675196bac92717108b632e2e165ce54",
       "source": "AGENT.md",
       "agent_json": "docs/entrypoints/AGENT.agent.json",
-      "source_sha256": "c04ef082e0d2772f11d519b4216146e7f066b68f25049caf7c1448846eda0242",
+      "source_sha256": "b783834b8bfcd6bcd63211fefd7bdf21916ebf3d3c8ca9e99610241ca3aa1608",
       "role": "instructions"
     },
     {
       "document_id": "urn:iisacc:document:ef5fec3efb43960dbf1478ca169dd57dfe2f53ba11e5167dff79274ff86e13b0",
       "source": "README.md",
       "agent_json": "docs/entrypoints/README.agent.json",
-      "source_sha256": "22ee1ca017275f549c335bc9c5d9e8ba743b18d6cf2126936d27cd3d975436c5",
+      "source_sha256": "2125fd92352f7b907218268861f3ff34857ab921e8ec200f5608d4867eba9b04",
       "role": "overview"
     },
     {
@@ -385,7 +385,7 @@
       "document_id": "urn:iisacc:document:3ca137bd019282d4d77a813d3611f7b93b2813854f88abd6aeac83254b351beb",
       "source": "docs/README.md",
       "agent_json": "docs/README.agent.json",
-      "source_sha256": "37d2cc92934ec3387f0ca6c93f2dad7812c38be183768e4416e3a23a57ba3f1a",
+      "source_sha256": "be2d9e10ede94086fe3805f97195a8a5f07e4b4c87ce7990299b470c553222fd",
       "role": "overview"
     },
     {
@@ -639,6 +639,13 @@
       "agent_json": "docs/WebTextInput.agent.json",
       "source_sha256": "cc2ad57c19bfb1c55740f2bd2dcea2faf9a76f724a3338135339354f92e34c37",
       "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:4428556aa849b3d81a513bcdb912e0e45adbbab72df5b2a2439d7d049718fb3d",
+      "source": "docs/License.md",
+      "agent_json": "docs/License.agent.json",
+      "source_sha256": "bb61e95afcbb42c7d51fa627c727c3c443fe747b5e507921780339deadebc8a2",
+      "role": "guide"
     }
   ],
   "layout": {
@@ -649,7 +656,7 @@
     "source_authority": "markdown"
   },
   "provenance": {
-    "generator": "workspace-docs",
+    "generator": "codex-document-projection",
     "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true

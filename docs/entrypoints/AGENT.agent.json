@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "AGENT.md",
-    "sha256": "c04ef082e0d2772f11d519b4216146e7f066b68f25049caf7c1448846eda0242",
-    "bytes": 2767,
-    "line_count": 30,
+    "sha256": "b783834b8bfcd6bcd63211fefd7bdf21916ebf3d3c8ca9e99610241ca3aa1608",
+    "bytes": 3471,
+    "line_count": 45,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -82,32 +82,90 @@
     },
     {
       "id": "b000009",
-      "kind": "html",
+      "kind": "heading",
       "start_line": 14,
       "end_line": 14,
-      "raw": "<!-- workspace-docs:agent:start -->\n"
+      "raw": "## 라이선스\n",
+      "level": 2,
+      "title": "라이선스"
     },
     {
       "id": "b000010",
-      "kind": "heading",
+      "kind": "blank",
       "start_line": 15,
       "end_line": 15,
+      "raw": "\n"
+    },
+    {
+      "id": "b000011",
+      "kind": "paragraph",
+      "start_line": 16,
+      "end_line": 16,
+      "raw": "이 저장소의 iiGUI 모듈은 Apache License 2.0이다. 자사 소스, 문서, 도구, 테스트가 포함된다. 저작권 표시는 `Copyright (c) 2026 iisacc`이고 고지는 루트 `NOTICE`에 있다. 사람용 한국어 설명은 [docs/License.md](docs/License.md)이다.\n"
+    },
+    {
+      "id": "b000012",
+      "kind": "blank",
+      "start_line": 17,
+      "end_line": 17,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 18,
+      "end_line": 18,
+      "raw": "제품의 라이선스는 각 제품의 배포 조건을 따른다.\n",
+      "id": "b000013"
+    },
+    {
+      "id": "b000014",
+      "kind": "blank",
+      "start_line": 19,
+      "end_line": 19,
+      "raw": "\n"
+    },
+    {
+      "id": "b000015",
+      "kind": "paragraph",
+      "start_line": 20,
+      "end_line": 20,
+      "raw": "제3자와 벤더 코드는 원래 라이선스를 유지한다. 문서 재편 중에도 그 라이선스와 외부 원본은 보존한다.\n"
+    },
+    {
+      "id": "b000016",
+      "kind": "blank",
+      "start_line": 21,
+      "end_line": 21,
+      "raw": "\n"
+    },
+    {
+      "id": "b000017",
+      "kind": "html",
+      "start_line": 22,
+      "end_line": 22,
+      "raw": "<!-- workspace-docs:agent:start -->\n"
+    },
+    {
+      "id": "b000018",
+      "kind": "heading",
+      "start_line": 23,
+      "end_line": 23,
       "raw": "## 문서 구조와 에이전트 탐색\n",
       "level": 2,
       "title": "문서 구조와 에이전트 탐색"
     },
     {
-      "id": "b000011",
+      "id": "b000019",
       "kind": "blank",
-      "start_line": 16,
-      "end_line": 16,
+      "start_line": 24,
+      "end_line": 24,
       "raw": "\n"
     },
     {
-      "id": "b000012",
+      "id": "b000020",
       "kind": "list",
-      "start_line": 17,
-      "end_line": 23,
+      "start_line": 25,
+      "end_line": 31,
       "raw": "- 프로젝트 루트의 `README.md`는 사람용 영문 진입 문서이며 `AGENT.md`는 에이전트 진입점이다.\n- 하위 인간용 Markdown과 구조화된 agent JSON을 함께 유지한다. Markdown이 원본이며 JSON은 원문 해시와 줄 범위를 가진 파생 문서이다.\n- 먼저 [docs/agent-index.json](docs/agent-index.json)에서 관련 문서와 JSON 투영을 찾는다. 원문 SHA-256이 다르면 현재 Markdown을 읽고 투영을 갱신한다.\n- JSON의 규칙 후보는 검색용 어휘 일치 결과이다. 과거 기록·예제·실패 상태를 현재 지시나 검증 완료로 자동 해석하지 않는다.\n- 기존 프로젝트별 규칙, 동결된 증거, 라이선스, 외부 원본, 사용자 데이터와 다른 작업의 변경을 보존한다.\n- 이 문서 재편 지침은 과거 작업의 기능 구현·배포를 자동 재개하라는 요청이 아니다. 현재 사용자의 작업 범위를 우선한다.\n- 문서를 수정하면 JSON 쌍·색인을 함께 갱신하고 검증한다. 기존 소스 변경에 대한 빌드·테스트 규칙은 계속 따른다.\n",
       "items": [
         {
@@ -148,42 +206,100 @@
       ]
     },
     {
-      "id": "b000013",
+      "id": "b000021",
       "kind": "blank",
-      "start_line": 24,
-      "end_line": 24,
+      "start_line": 32,
+      "end_line": 32,
       "raw": "\n"
     },
     {
-      "id": "b000014",
+      "id": "b000022",
       "kind": "paragraph",
-      "start_line": 25,
-      "end_line": 25,
+      "start_line": 33,
+      "end_line": 33,
       "raw": "Workspace에서 이 프로젝트의 문서를 갱신하는 명령은 다음과 같다.\n"
     },
     {
-      "id": "b000015",
+      "id": "b000023",
       "kind": "blank",
-      "start_line": 26,
-      "end_line": 26,
+      "start_line": 34,
+      "end_line": 34,
       "raw": "\n"
     },
     {
-      "id": "b000016",
+      "id": "b000024",
       "kind": "fenced_code",
-      "start_line": 27,
-      "end_line": 29,
+      "start_line": 35,
+      "end_line": 37,
       "raw": "```sh\npython3 ../../Engineering/WorkspaceDocumentation/App/workspace_docs.py --workspace ../.. sync --project SDK/iiGUI\n```\n",
       "language": "sh",
       "code": "python3 ../../Engineering/WorkspaceDocumentation/App/workspace_docs.py --workspace ../.. sync --project SDK/iiGUI\n",
       "closed": true
     },
     {
-      "id": "b000017",
+      "id": "b000025",
       "kind": "html",
-      "start_line": 30,
-      "end_line": 30,
+      "start_line": 38,
+      "end_line": 38,
       "raw": "<!-- workspace-docs:agent:end -->\n"
+    },
+    {
+      "id": "b000026",
+      "kind": "blank",
+      "start_line": 39,
+      "end_line": 39,
+      "raw": "\n"
+    },
+    {
+      "kind": "thematic_break",
+      "start_line": 40,
+      "end_line": 40,
+      "raw": "---\n",
+      "id": "b000027"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 41,
+      "end_line": 41,
+      "raw": "수정: Codex (GPT-6) · 2026-12-09 22:51 KST · 제품 라이선스 범위 정리\n",
+      "id": "b000028"
+    },
+    {
+      "id": "b000029",
+      "kind": "blank",
+      "start_line": 42,
+      "end_line": 42,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 43,
+      "end_line": 43,
+      "raw": "## 작성·변경 기록\n",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "id": "b000030"
+    },
+    {
+      "id": "b000031",
+      "kind": "blank",
+      "start_line": 44,
+      "end_line": 44,
+      "raw": "\n"
+    },
+    {
+      "kind": "list",
+      "start_line": 45,
+      "end_line": 45,
+      "raw": "- 변경: Codex | 2026-12-09T22:51:00+09:00 | 제품 라이선스 범위 정리.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-09T22:51:00+09:00 | 제품 라이선스 범위 정리.",
+          "checked": null
+        }
+      ],
+      "id": "b000032"
     }
   ],
   "outline": [
@@ -196,12 +312,28 @@
       "start_line": 1
     },
     {
-      "block_id": "b000010",
+      "block_id": "b000009",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "라이선스",
+      "anchor": "라이선스",
+      "start_line": 14
+    },
+    {
+      "block_id": "b000018",
       "parent_id": "b000001",
       "level": 2,
       "title": "문서 구조와 에이전트 탐색",
       "anchor": "문서-구조와-에이전트-탐색",
-      "start_line": 15
+      "start_line": 23
+    },
+    {
+      "block_id": "b000030",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "anchor": "작성변경-기록",
+      "start_line": 43
     }
   ],
   "indexes": {
@@ -221,16 +353,44 @@
         "context": "paragraph"
       },
       {
-        "block_id": "b000012",
+        "block_id": "b000007",
+        "line": 12,
+        "text": "빌드 산출물은 저장소의 build/에 둔다. 테스트용 임시 데이터와 외부 소스는 resources/ 아래에서 관리하며 테스트 임시 데이터는 검증 후 지운다. 소스 변경 시 관련 docs/와 tests/를 함께 갱신한다. README.md는 영어, docs/ 문서는 한국어로 작성한다. 기존 작업과 사용자 파일을 보존한다. 플랫폼별 소스 이식과 실제 실행 검증을 구분한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000015",
         "line": 20,
+        "text": "제3자와 벤더 코드는 원래 라이선스를 유지한다. 문서 재편 중에도 그 라이선스와 외부 원본은 보존한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000020",
+        "line": 28,
         "text": "- JSON의 규칙 후보는 검색용 어휘 일치 결과이다. 과거 기록·예제·실패 상태를 현재 지시나 검증 완료로 자동 해석하지 않는다.",
+        "basis": "lexical_match",
+        "context": "list"
+      },
+      {
+        "block_id": "b000020",
+        "line": 29,
+        "text": "- 기존 프로젝트별 규칙, 동결된 증거, 라이선스, 외부 원본, 사용자 데이터와 다른 작업의 변경을 보존한다.",
+        "basis": "lexical_match",
+        "context": "list"
+      },
+      {
+        "block_id": "b000020",
+        "line": 31,
+        "text": "- 문서를 수정하면 JSON 쌍·색인을 함께 갱신하고 검증한다. 기존 소스 변경에 대한 빌드·테스트 규칙은 계속 따른다.",
         "basis": "lexical_match",
         "context": "list"
       }
     ],
     "commands": [
       {
-        "block_id": "b000016",
+        "block_id": "b000024",
         "language": "sh",
         "code": "python3 ../../Engineering/WorkspaceDocumentation/App/workspace_docs.py --workspace ../.. sync --project SDK/iiGUI\n"
       }
@@ -251,17 +411,24 @@
         "line": 10
       },
       {
-        "block_id": "b000012",
+        "block_id": "b000011",
+        "label": "docs/License.md",
+        "target": "docs/License.md",
+        "kind": "relative",
+        "line": 16
+      },
+      {
+        "block_id": "b000020",
         "label": "docs/agent-index.json",
         "target": "docs/agent-index.json",
         "kind": "relative",
-        "line": 19
+        "line": 27
       }
     ],
     "tables": []
   },
   "provenance": {
-    "generator": "workspace-docs",
+    "generator": "codex-document-projection",
     "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true
