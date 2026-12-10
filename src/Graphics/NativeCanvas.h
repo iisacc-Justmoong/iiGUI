@@ -55,7 +55,13 @@ private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+// Same-build platform tests can inspect the private renderer only when the
+// internal widget test interface is explicitly enabled.
+#if defined(IIGUI_HEADLESS_WIDGET_TEST_API)
+class IIGUI_EXPORT NativeCanvas final {
+#else
 class NativeCanvas final {
+#endif
 public:
     NativeCanvas(void* parent,void* display,Acceleration policy,Renderer renderer,std::shared_ptr<PresentationStream> = {});
 #if defined(_WIN32)

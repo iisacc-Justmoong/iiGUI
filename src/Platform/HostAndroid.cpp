@@ -319,6 +319,11 @@ bool Host::is_ui_thread()const noexcept{return impl_->on_owner();}
 core::Result<void> Host::set_application_driver(bool enabled){if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Application driver requires the owner thread");if(impl_->phase!=Impl::Phase::created)return core::fail(core::ErrorCode::busy,"Application driver must be configured before run");if(enabled)return core::fail(core::ErrorCode::unsupported,"Android does not support an independent application driver");return {};}
 core::Result<void> Host::set_application_activity_handler(std::function<void(bool)> handler){if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Application activity requires the host owner thread");if(impl_->phase!=Impl::Phase::created)return core::fail(core::ErrorCode::busy,"Application activity must be configured before run");impl_->activity.set_handler(std::move(handler));return {};}
 core::Result<void> Host::set_application_foreground_handler(std::function<void(bool)> handler){if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Application foreground requires the host owner thread");if(impl_->phase!=Impl::Phase::created)return core::fail(core::ErrorCode::busy,"Application foreground must be configured before run");impl_->foreground.set_handler(std::move(handler));return {};}
+core::Result<void> Host::set_display_profile_handler(runtime::Task handler) {
+    if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor,"Display profile notifications require the host owner thread");
+    if (handler) return core::fail(core::ErrorCode::unsupported,"Display profile notifications are unavailable on this platform");
+    return {};
+}
 core::Result<void> Host::set_failure_handler(std::function<void(const core::Error&)> handler) {
     if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor, "Host failure handling requires the owner thread");
     if (impl_->phase != Impl::Phase::created) return core::fail(core::ErrorCode::busy, "Host failure handling must be configured before run or show");
@@ -472,5 +477,7 @@ core::Result<DisplayPixels> Host::display_pixels()const{
         return *result;
     }catch(...){return core::fail(core::ErrorCode::unsupported,"Android display mode is unavailable",std::current_exception());}
 }
+core::Result<DisplayPhysicalSize> Host::display_physical_size()const{if(auto ready=impl_->ready();!ready)return std::unexpected(ready.error());return core::fail(core::ErrorCode::unsupported,"Android physical display dimensions are unavailable");}
+core::Result<DisplayColorProfile> Host::display_color_profile(std::size_t)const{if(auto ready=impl_->ready();!ready)return std::unexpected(ready.error());return core::fail(core::ErrorCode::unsupported,"Android display ICC profiles are unavailable");}
 core::Result<HostStats> Host::stats()const{if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Android stats require its owner");auto value=impl_->statistics;value.loop=impl_->dispatch->loop.stats();value.host=impl_->dispatch->host_stats();return value;}
 }

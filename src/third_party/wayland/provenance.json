@@ -16,6 +16,15 @@
     "fractional-scale-v1-protocol.c": "2a9c181baf1449d1bd1e6d858ad046c1f4d178224ef43c24de37966ad87fe32c",
     "viewporter.xml": "dcb12279a03746301fe490aaed4b38a403485a925abfce2ccfceb644e104fe71",
     "viewporter-client-protocol.h": "43f05917087e0f15f1cb203400a784f30fdfecfbf54069cbc7b02705a68520f0",
-    "viewporter-protocol.c": "58e038b7f762c2a7b8b8afbf8571b722bcc04ac447f156d9233c88b65372e27c"
+    "viewporter-protocol.c": "58e038b7f762c2a7b8b8afbf8571b722bcc04ac447f156d9233c88b65372e27c",
+    "color-management-v1.xml": "b05c15a021d467cff446ab88d8a41d3a908a66cdb5ae104611a410007a01979b",
+    "color-management-v1-client-protocol.h": "01f6809492635c7103f12934efa507c3b7d0e1c7c7f82c250a95f698ed0409a4",
+    "color-management-v1-protocol.c": "f8f8d5036f5182ad0cd2fb38962796aa12f114bb118fe56d27dff4711cd6f927"
+  },
+  "color_management": {
+    "upstream_version": "1.48",
+    "generated_source": "fastfetch 2.69.0; wayland-scanner 1.24.0",
+    "source_url": "https://github.com/fastfetch-cli/fastfetch/tree/2.69.0/src/detection/displayserver/linux/wayland",
+    "local_adjustment": "removed fastfetch guard and used C NULL spelling"
   }
 }

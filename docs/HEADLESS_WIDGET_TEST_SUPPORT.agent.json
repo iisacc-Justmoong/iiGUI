@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/HEADLESS_WIDGET_TEST_SUPPORT.md",
-    "sha256": "0034a6c9f63282b7e3098fcd74aaac4b26e9debd9aa2d4080ace731d0b731e86",
-    "bytes": 1694,
-    "line_count": 9,
+    "sha256": "a666b4e6fc1c1beb7518cf11b12287bcf37ce5025724b611f53673cb2a405185",
+    "bytes": 2764,
+    "line_count": 13,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -39,11 +39,11 @@
       "raw": "\n"
     },
     {
-      "id": "b000003",
       "kind": "paragraph",
       "start_line": 3,
       "end_line": 3,
-      "raw": "상태: 테스트 전용 선택 기능으로 구현했다. `IIGUI_HEADLESS_WIDGET_TEST_API`는 기본값이 꺼진 테스트 전용 CMake 옵션이다. 명시적으로 켠 공유 iiGUI 빌드만 내부 `WidgetState`의 생성·소멸과 `content_host`, `find`, `snapshots`, `drawing_snapshot`을 내보낸다. 일반 제품용 빌드는 기존의 숨겨진 심볼 정책을 유지한다.\n"
+      "raw": "상태: 테스트 전용 선택 기능으로 구현했다. `IIGUI_HEADLESS_WIDGET_TEST_API`는 기본값이 꺼진 테스트 전용 CMake 옵션이다. 명시적으로 켠 공유 iiGUI 빌드는 같은 빌드의 헤드리스 검사에 필요한 내부 `WidgetState`, `NativeWidgetSurface`, `NativeCanvas`를 내보낸다. 일반 제품용 빌드는 기존의 숨겨진 심볼 정책을 유지한다.\n",
+      "id": "b000003"
     },
     {
       "id": "b000004",
@@ -71,7 +71,7 @@
       "kind": "paragraph",
       "start_line": 7,
       "end_line": 7,
-      "raw": "옵션을 켠 공유 라이브러리에 독립 테스트 소비자를 링크하고 창 없이 빈 콘텐츠 호스트, 조회, 스냅샷을 검사한다. Windows와 Linux 교차 검증은 대상 실행 없이 라이브러리와 소비자의 링크만 확인한다. 기존 C++·Python 제품 API나 기본 제품 바이너리의 내보내기 범위는 바꾸지 않는다.\n"
+      "raw": "옵션을 켠 공유 라이브러리에 독립 테스트 소비자를 링크하고 창 없이 빈 콘텐츠 호스트, 조회, 스냅샷, 합성 포인터 입력과 닫기 수명주기를 검사한다. Windows와 Linux 교차 검증은 대상 실행 없이 라이브러리와 소비자의 링크만 확인한다. 기존 C++·Python 제품 API나 기본 제품 바이너리의 내보내기 범위는 바꾸지 않는다.\n"
     },
     {
       "id": "b000008",
@@ -81,11 +81,39 @@
       "raw": "\n"
     },
     {
-      "id": "b000009",
       "kind": "paragraph",
       "start_line": 9,
       "end_line": 9,
-      "raw": "검증: macOS 공유 라이브러리와 소비자 1/1, 기본 옵션의 전체 정적 빌드와 집중 헤드리스 회귀 8/8, 별도 모델·위젯 회귀 45/45를 통과했다. Windows x64, Linux x86-64 X11 및 Wayland에서는 선택 기능을 켠 공유 라이브러리와 소비자를 교차 링크했다. 대상 OS 실행과 실제 창 조작은 하지 않았다.\n"
+      "raw": "이전 검증에서는 갱신된 macOS 공유 라이브러리와 독립 소비자 1/1이 통과했으며 Windows x64와 Linux x86-64는 선택 기능을 켠 공유 라이브러리와 소비자를 교차 링크했다. 이전 기본 옵션 정적 빌드의 집중 헤드리스 회귀 8/8과 모델·위젯 회귀 45/45도 통과했다. 그 검증에서는 대상 OS 실행과 실제 창 조작을 하지 않았다.\n",
+      "id": "b000009"
+    },
+    {
+      "id": "b000010",
+      "kind": "blank",
+      "start_line": 10,
+      "end_line": 10,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 11,
+      "end_line": 11,
+      "raw": "2026-12-08 회귀에서 macOS 헤드리스 검사 472/472와 별도 이미지 합성 검사 8/8이 통과했다. Windows x64와 Linux x86-64는 교차 컴파일·링크를 확인했으며 대상 OS에서 실행하지 않았다. 클립보드·글꼴·색상 등 내부 정책 검사는 관련 비공개 소스를 테스트에 직접 연결하고, macOS의 Wayland 모의 호스트는 해당 검사에만 디스플레이 미제공 구현을 연결한다. 제품 기본 설정은 내부 타입을 내보내지 않는 것을 별도로 확인했다.\n",
+      "id": "b000011"
+    },
+    {
+      "id": "b000012",
+      "kind": "blank",
+      "start_line": 12,
+      "end_line": 12,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 13,
+      "end_line": 13,
+      "raw": "이 회귀의 최초 분류에서 실제 네이티브 창 수명주기 검사 세 개가 잘못 포함되어 두 개가 통과하고 `iiGUI.application_shared_loop`가 실패했다. 실패는 기본 작업자 수와 테스트의 백그라운드 작업 기대가 일치하지 않는 것으로 조사했으며 실제 창 검사는 이후 실행에서 제외했다. 이 실패를 해결한 것으로 간주하지 않는다.\n",
+      "id": "b000013"
     }
   ],
   "outline": [
@@ -99,14 +127,29 @@
     }
   ],
   "indexes": {
-    "directive_candidates": [],
+    "directive_candidates": [
+      {
+        "block_id": "b000005",
+        "line": 5,
+        "text": "이 인터페이스는 iiGUI 구현과 같은 버전의 내부 헤더를 사용하는 테스트 하네스에 한정되며, 일반 앱용 안정 API나 설치 헤더를 추가하지 않는다. 호출자는 동기 소유자 스레드 디스패치와 위젯 트리 수명을 제공하고 직렬화한다. 함수는 OS 창이나 이벤트 루프를 생성하지 않으며 결과와 오류를 기존 `iiSDKCore` 결과 타입으로 전달한다. 내부 구현은 별도 스레드 안전성을 약속하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000013",
+        "line": 13,
+        "text": "이 회귀의 최초 분류에서 실제 네이티브 창 수명주기 검사 세 개가 잘못 포함되어 두 개가 통과하고 `iiGUI.application_shared_loop`가 실패했다. 실패는 기본 작업자 수와 테스트의 백그라운드 작업 기대가 일치하지 않는 것으로 조사했으며 실제 창 검사는 이후 실행에서 제외했다. 이 실패를 해결한 것으로 간주하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      }
+    ],
     "commands": [],
     "links": [],
     "tables": []
   },
   "provenance": {
-    "generator": "workspace-docs",
-    "version": "compat-fallback-1",
+    "generator": "codex-document-projection",
+    "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true
   }

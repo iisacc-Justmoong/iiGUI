@@ -32,7 +32,9 @@ struct WidgetFrameHooks final {
 #else
 #define IIGUI_WIDGET_TEST_API
 #endif
-class WidgetState final : public std::enable_shared_from_this<WidgetState> {
+// Headless test binaries exercise this internal interface without constructing
+// a native host. Only an explicitly opted-in test build exports its members.
+class IIGUI_WIDGET_TEST_API WidgetState final : public std::enable_shared_from_this<WidgetState> {
 public:
     // invoke is the synchronous owner-thread Host exception/admission barrier;
     // it must complete or reject work before returning, never queue it.
@@ -92,7 +94,9 @@ public:
     // Called by the native host only after a root mount has committed.
     void commit_publication() noexcept;
     [[nodiscard]] core::Result<void> on_retire(runtime::Task);
-    void close() noexcept;
+    // A test-only shared build may expose lifecycle control to a headless
+    // consumer. Production builds retain the existing hidden implementation.
+    IIGUI_WIDGET_TEST_API void close() noexcept;
     [[nodiscard]] IIGUI_WIDGET_TEST_API core::Result<Widget> find(std::string_view);
     [[nodiscard]] core::Result<WidgetSnapshot> snapshot(std::size_t);
     [[nodiscard]] core::Result<WidgetPlacement> placement(std::size_t)const;
@@ -202,7 +206,9 @@ public:
     [[nodiscard]] core::Result<void> visibility(std::size_t,bool);
     [[nodiscard]] core::Result<void> image(std::size_t,std::shared_ptr<const RasterImage>);
     [[nodiscard]] core::Result<void> escape_action(std::size_t,runtime::Task);
-    [[nodiscard]] core::Result<void> input(const WidgetInput&);
+    // A test-only shared build can route explicit synthetic events through
+    // the same owner-thread dispatcher without creating an OS window.
+    [[nodiscard]] IIGUI_WIDGET_TEST_API core::Result<void> input(const WidgetInput&);
     [[nodiscard]] core::Result<void> touch_begin(double timestamp);
     [[nodiscard]] core::Result<void> touch_end(double timestamp);
     [[nodiscard]] core::Result<void> touch_cancel();

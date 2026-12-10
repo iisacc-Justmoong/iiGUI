@@ -3,8 +3,13 @@
 
 namespace ii::gui::detail {
 class NativeCanvas;
-// Host-side OS adapter. This type must be linked only by the host package.
+// The native surface remains an internal host type. An opted-in test build
+// exposes it to same-build platform harnesses without changing product ABI.
+#if defined(IIGUI_HEADLESS_WIDGET_TEST_API)
+class IIGUI_EXPORT NativeWidgetSurface final : public WidgetSurface {
+#else
 class NativeWidgetSurface final : public WidgetSurface {
+#endif
 public:
     NativeWidgetSurface(void*, WidgetSurfaceCallbacks);
 #if defined(_WIN32)

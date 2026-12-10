@@ -8,6 +8,8 @@
 #include "WaylandConnectionRegistry.h"
 #include "WaylandTouch.h"
 #include "WaylandFileDrop.h"
+#include "WaylandColorOutput.h"
+#include "color-management-v1-client-protocol.h"
 #include "ClipboardMimeMap.h"
 #include "WindowChromeGeometry.h"
 #include "xdg-shell-client-protocol.h"
@@ -61,6 +63,8 @@ struct WaylandConnection::Impl final : WaylandWaitSource {
     zwp_text_input_manager_v3* text_manager=nullptr;zwp_text_input_v3* text_input=nullptr;
     wp_fractional_scale_manager_v1* fractional_manager=nullptr;wp_fractional_scale_v1* fractional_surface=nullptr;
     wp_viewporter* viewporter=nullptr;wp_viewport* viewport=nullptr;
+    wp_color_manager_v1* color_manager=nullptr;std::uint32_t color_manager_global=0;
+    std::size_t color_budget=0;
     std::uint32_t fractional_global=0,viewporter_global=0;
     WaylandScaleState display_scale;
     std::uint32_t text_manager_global=0,text_serial=0;
@@ -74,7 +78,9 @@ struct WaylandConnection::Impl final : WaylandWaitSource {
     wl_data_device_manager* manager=nullptr;wl_data_device* device=nullptr;wl_callback* frame=nullptr;
     xkb_context* xkb=nullptr;xkb_keymap* keymap=nullptr;xkb_state* keys=nullptr;
     struct Output {Impl* owner;wl_output* native;int scale=1;int width=0,height=0,transform=0;
-        int pending_width=0,pending_height=0,pending_transform=0;};
+        int physical_width=0,physical_height=0;
+        int pending_width=0,pending_height=0,pending_transform=0,pending_physical_width=0,pending_physical_height=0;
+        std::unique_ptr<WaylandColorOutput> color;std::size_t color_budget=0;};
     std::map<std::uint32_t,std::unique_ptr<Output>> outputs;std::set<wl_output*> entered;
     struct Offer {wl_data_offer* native=nullptr;std::set<std::string> types;std::uint32_t action=0;~Offer(){if(native)wl_data_offer_destroy(native);}};
     std::map<wl_data_offer*,std::unique_ptr<Offer>> offers;Offer* selected=nullptr;Offer* dragging=nullptr;
@@ -104,7 +110,8 @@ struct WaylandConnection::Impl final : WaylandWaitSource {
         if(fractional_surface)wp_fractional_scale_v1_destroy(fractional_surface);if(viewport)wp_viewport_destroy(viewport);
         if(fractional_manager)wp_fractional_scale_manager_v1_destroy(fractional_manager);if(viewporter)wp_viewporter_destroy(viewporter);
         if(top)xdg_toplevel_destroy(top);if(role)xdg_surface_destroy(role);if(surface)wl_surface_destroy(surface);
-        for(auto& [id,out]:outputs)wl_output_destroy(out->native);
+        for(auto& [id,out]:outputs){out->color.reset();wl_output_destroy(out->native);}
+        if(color_manager)wp_color_manager_v1_destroy(color_manager);
         if(shell)xdg_wm_base_destroy(shell);if(compositor)wl_compositor_destroy(compositor);if(registry)wl_registry_destroy(registry);
         if(display)wl_display_disconnect(display);
     }
@@ -163,6 +170,14 @@ struct WaylandConnection::Impl final : WaylandWaitSource {
         }
     }
     void update_scale(){int next=1;for(const auto& [id,out]:outputs)if(entered.contains(out->native))next=std::max(next,out->scale);apply_scale(display_scale.output(next));}
+    void profile_changed(){if(callbacks.display_profile_changed)callbacks.display_profile_changed();}
+    void setup_color(Output& out,std::size_t maximum){
+        if(!color_manager || !maximum || (out.color && out.color_budget>=maximum))return;
+        out.color.reset();out.color_budget=maximum;
+        out.color=std::make_unique<WaylandColorOutput>(color_manager,out.native,maximum,[this,&out]{
+            if(entered.contains(out.native))profile_changed();
+        });
+    }
     void setup_fractional(){
         if(!surface||!fractional_manager||!viewporter||fractional_surface||viewport)return;
         viewport=wp_viewporter_get_viewport(viewporter,surface);
@@ -213,23 +228,35 @@ struct WaylandConnection::Impl final : WaylandWaitSource {
             else if(!std::strcmp(interface,wl_data_device_manager_interface.name)&&version>=3){self.manager=static_cast<wl_data_device_manager*>(wl_registry_bind(registry,id,&wl_data_device_manager_interface,3));self.bind_data();}
             else if(!std::strcmp(interface,wp_fractional_scale_manager_v1_interface.name)&&!self.fractional_manager&&version>=1){self.fractional_manager=static_cast<wp_fractional_scale_manager_v1*>(wl_registry_bind(registry,id,&wp_fractional_scale_manager_v1_interface,1));self.fractional_global=id;self.setup_fractional();}
             else if(!std::strcmp(interface,wp_viewporter_interface.name)&&!self.viewporter&&version>=1){self.viewporter=static_cast<wp_viewporter*>(wl_registry_bind(registry,id,&wp_viewporter_interface,1));self.viewporter_global=id;self.setup_fractional();}
+            else if(!std::strcmp(interface,wp_color_manager_v1_interface.name)&&!self.color_manager&&version>=1){
+                self.color_manager=static_cast<wp_color_manager_v1*>(wl_registry_bind(registry,id,&wp_color_manager_v1_interface,1));self.color_manager_global=id;
+                static const wp_color_manager_v1_listener listener{
+                    .supported_intent=+[](void*,wp_color_manager_v1*,std::uint32_t){},
+                    .supported_feature=+[](void*,wp_color_manager_v1*,std::uint32_t){},
+                    .supported_tf_named=+[](void*,wp_color_manager_v1*,std::uint32_t){},
+                    .supported_primaries_named=+[](void*,wp_color_manager_v1*,std::uint32_t){},
+                    .done=+[](void*,wp_color_manager_v1*){}};
+                wp_color_manager_v1_add_listener(self.color_manager,&listener,&self);
+                for(auto& [key,out]:self.outputs){(void)key;self.setup_color(*out,self.color_budget);}
+            }
             else if(!std::strcmp(interface,zwp_text_input_manager_v3_interface.name)&&!self.text_manager&&version>=1){self.text_manager=static_cast<zwp_text_input_manager_v3*>(wl_registry_bind(registry,id,&zwp_text_input_manager_v3_interface,1));self.text_manager_global=id;self.bind_text();}
             else if(!std::strcmp(interface,wl_shm_interface.name)){self.shm=static_cast<wl_shm*>(wl_registry_bind(registry,id,&wl_shm_interface,1));static const wl_shm_listener listener{+[](void*,wl_shm*,std::uint32_t){}};wl_shm_add_listener(self.shm,&listener,&self);}
             else if(!std::strcmp(interface,wl_output_interface.name)&&version>=2){auto output=std::make_unique<Output>(Output{&self,static_cast<wl_output*>(wl_registry_bind(registry,id,&wl_output_interface,2))});static const wl_output_listener listener{
-                .geometry=+[](void* raw,wl_output*,int,int,int,int,int,const char*,const char*,int transform){static_cast<Output*>(raw)->pending_transform=transform;},
+                .geometry=+[](void* raw,wl_output*,int,int,int width_mm,int height_mm,int,const char*,const char*,int transform){auto& out=*static_cast<Output*>(raw);out.pending_transform=transform;out.pending_physical_width=width_mm;out.pending_physical_height=height_mm;},
                 .mode=+[](void* raw,wl_output*,std::uint32_t flags,int width,int height,int){if(flags&WL_OUTPUT_MODE_CURRENT){auto& out=*static_cast<Output*>(raw);out.pending_width=width;out.pending_height=height;}},
-                .done=+[](void* raw,wl_output*){auto& out=*static_cast<Output*>(raw);out.owner->guard([&]{out.width=out.pending_width;out.height=out.pending_height;out.transform=out.pending_transform;out.owner->update_scale();});},
-                .scale=+[](void* raw,wl_output*,int scale){auto& out=*static_cast<Output*>(raw);out.owner->guard([&]{out.scale=wayland_buffer_scale(scale);});}};wl_output_add_listener(output->native,&listener,output.get());self.outputs.emplace(id,std::move(output));}
+                .done=+[](void* raw,wl_output*){auto& out=*static_cast<Output*>(raw);out.owner->guard([&]{out.width=out.pending_width;out.height=out.pending_height;out.transform=out.pending_transform;out.physical_width=out.pending_physical_width;out.physical_height=out.pending_physical_height;out.owner->update_scale();});},
+                .scale=+[](void* raw,wl_output*,int scale){auto& out=*static_cast<Output*>(raw);out.owner->guard([&]{out.scale=wayland_buffer_scale(scale);});}};wl_output_add_listener(output->native,&listener,output.get());self.setup_color(*output,self.color_budget);self.outputs.emplace(id,std::move(output));}
         });},+[](void* raw,wl_registry*,std::uint32_t id){auto& self=*static_cast<Impl*>(raw);self.guard([&]{
             if(id==self.fractional_global&&self.fractional_manager){self.remove_fractional();wp_fractional_scale_manager_v1_destroy(self.fractional_manager);self.fractional_manager=nullptr;self.fractional_global=0;}
             if(id==self.viewporter_global&&self.viewporter){self.remove_fractional();wp_viewporter_destroy(self.viewporter);self.viewporter=nullptr;self.viewporter_global=0;}
+            if(id==self.color_manager_global&&self.color_manager){for(auto& [key,out]:self.outputs){(void)key;out->color.reset();out->color_budget=0;}wp_color_manager_v1_destroy(self.color_manager);self.color_manager=nullptr;self.color_manager_global=0;self.profile_changed();}
             if(id==self.text_manager_global&&self.text_manager){self.text_leave();if(self.text_input)zwp_text_input_v3_destroy(self.text_input);self.text_input=nullptr;zwp_text_input_manager_v3_destroy(self.text_manager);self.text_manager=nullptr;self.text_manager_global=0;self.text_serial=0;}
-            if(auto found=self.outputs.find(id);found!=self.outputs.end()){self.entered.erase(found->second->native);wl_output_destroy(found->second->native);self.outputs.erase(found);self.update_scale();}
+            if(auto found=self.outputs.find(id);found!=self.outputs.end()){self.entered.erase(found->second->native);found->second->color.reset();wl_output_destroy(found->second->native);self.outputs.erase(found);self.update_scale();self.profile_changed();}
         });}};
         wl_registry_add_listener(registry,&globals,this);
         if(wl_display_roundtrip(display)<0)throw std::runtime_error("Wayland registry negotiation failed");
         if(!compositor||!shell)throw std::runtime_error("Wayland compositor requires wl_compositor and xdg_wm_base");
-        surface=wl_compositor_create_surface(compositor);static const wl_surface_listener surface_listener{.enter=+[](void* raw,wl_surface*,wl_output* output){auto& self=*static_cast<Impl*>(raw);self.entered.insert(output);self.guard([&]{self.update_scale();});},.leave=+[](void* raw,wl_surface*,wl_output* output){auto& self=*static_cast<Impl*>(raw);self.entered.erase(output);self.guard([&]{self.update_scale();});}};
+        surface=wl_compositor_create_surface(compositor);static const wl_surface_listener surface_listener{.enter=+[](void* raw,wl_surface*,wl_output* output){auto& self=*static_cast<Impl*>(raw);self.entered.insert(output);self.guard([&]{self.update_scale();self.profile_changed();});},.leave=+[](void* raw,wl_surface*,wl_output* output){auto& self=*static_cast<Impl*>(raw);self.entered.erase(output);self.guard([&]{self.update_scale();self.profile_changed();});}};
         wl_surface_add_listener(surface,&surface_listener,this);setup_fractional();role=xdg_wm_base_get_xdg_surface(shell,surface);top=xdg_surface_get_toplevel(role);
         static const xdg_surface_listener configure{+[](void* raw,xdg_surface* role,std::uint32_t serial){auto& self=*static_cast<Impl*>(raw);xdg_surface_ack_configure(role,serial);self.configured=true;self.guard([&]{self.viewport_size();if(self.active)(void)connections.select(self.connection);if(self.callbacks.activity)self.callbacks.activity(self.active);const bool scheduled=self.callbacks.configure&&self.callbacks.configure(self.extent,self.scale);self.commit_pending=!scheduled;});}};xdg_surface_add_listener(role,&configure,this);
         static const xdg_toplevel_listener top_listener{.configure=+[](void* raw,xdg_toplevel*,int width,int height,wl_array* states){auto& self=*static_cast<Impl*>(raw);self.guard([&]{self.extent=wayland_configure_size(self.extent,width,height);self.fullscreen=false;self.maximized=false;self.active=false;if(states->size%sizeof(std::uint32_t)||states->size>4096)throw std::runtime_error("Invalid xdg toplevel state list");const auto* values=static_cast<const std::uint32_t*>(states->data);for(std::size_t i=0;i<states->size/sizeof(std::uint32_t);++i){if(values[i]==XDG_TOPLEVEL_STATE_FULLSCREEN)self.fullscreen=true;if(values[i]==XDG_TOPLEVEL_STATE_MAXIMIZED)self.maximized=true;if(values[i]==XDG_TOPLEVEL_STATE_ACTIVATED)self.active=true;}if(self.requested_maximize&&*self.requested_maximize==self.maximized)self.requested_maximize.reset();});},.close=+[](void* raw,xdg_toplevel*){auto& self=*static_cast<Impl*>(raw);self.guard([&]{if(self.callbacks.close)self.callbacks.close();});},.configure_bounds=+[](void*,xdg_toplevel*,int,int){},.wm_capabilities=+[](void*,xdg_toplevel*,wl_array*){}};
@@ -521,6 +548,36 @@ std::optional<DisplayPixels> WaylandConnection::display_pixels()const{
         return checked_display_pixels(std::uint64_t(width),std::uint64_t(height));
     }
     return {};
+}
+std::optional<DisplayPhysicalSize> WaylandConnection::display_physical_size()const{
+    impl_->require();
+    // Select exactly the output used by display_pixels; do not pair pixel
+    // dimensions from one monitor with millimetres from another.
+    for(const auto& [id,value]:impl_->outputs){(void)id;const auto& out=*value;
+        if(!impl_->entered.contains(out.native) || out.width<=0 || out.height<=0)continue;
+        if(out.physical_width<=0 || out.physical_height<=0)return {};
+        auto width=out.physical_width,height=out.physical_height;
+        if(out.transform==WL_OUTPUT_TRANSFORM_90 || out.transform==WL_OUTPUT_TRANSFORM_270 ||
+           out.transform==WL_OUTPUT_TRANSFORM_FLIPPED_90 || out.transform==WL_OUTPUT_TRANSFORM_FLIPPED_270)
+            std::swap(width,height);
+        return DisplayPhysicalSize{double(width),double(height)};
+    }
+    return {};
+}
+core::Result<DisplayColorProfile> WaylandConnection::display_color_profile(std::size_t maximum_bytes)const{
+    impl_->require();
+    if(!maximum_bytes)return core::fail(core::ErrorCode::invalid_argument,"A display profile byte limit is required");
+    impl_->color_budget=std::max(impl_->color_budget,maximum_bytes);
+    if(!impl_->color_manager)return core::fail(core::ErrorCode::unsupported,"The Wayland compositor does not expose color management");
+    if(impl_->entered.empty())return core::fail(core::ErrorCode::busy,"The Wayland surface has not entered a display");
+    if(impl_->entered.size()!=1)return core::fail(core::ErrorCode::unsupported,"The Wayland surface intersects multiple displays");
+    for(const auto& [id,out]:impl_->outputs){(void)id;if(!impl_->entered.contains(out->native))continue;
+        try {impl_->setup_color(*out,maximum_bytes);}
+        catch (...) {return core::fail(core::ErrorCode::failed,"Cannot request the Wayland display profile",std::current_exception());}
+        if(!out->color)return core::fail(core::ErrorCode::unsupported,"The Wayland output has no color description");
+        return out->color->profile(maximum_bytes);
+    }
+    return core::fail(core::ErrorCode::busy,"The Wayland display is no longer available");
 }
 core::Result<ClipboardContent> WaylandConnection::clipboard(){
     impl_->require();if(!impl_->selected)return ClipboardContent{};auto* offer=impl_->selected;

@@ -14,17 +14,22 @@
 #include <iiGUI/AndroidSecondaryWindowHost.h>
 #endif
 #include <concepts>
+#include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #define IIGUI_HOST_APPLICATION_ACTIVITY_API 1
 #define IIGUI_HOST_APPLICATION_FOREGROUND_API 1
 #define IIGUI_HOST_FAILURE_HANDLER_API 1
 #define IIGUI_HOST_APPLICATION_DRIVER_API 1
 #define IIGUI_HOST_DISPLAY_PIXELS_API 1
+#define IIGUI_HOST_DISPLAY_PHYSICAL_API 1
+#define IIGUI_HOST_DISPLAY_COLOR_PROFILE_API 1
 #define IIGUI_HOST_DESKTOP_INDICATOR_API 1
 
 namespace ii::gui {
@@ -39,6 +44,21 @@ namespace detail { struct DispatchState; }
 struct DisplayPixels final {
     int width = 0, height = 0;
     friend bool operator==(const DisplayPixels&, const DisplayPixels&) = default;
+};
+// Physical panel dimensions in millimetres, oriented like DisplayPixels.
+// These are reported by the OS/monitor, can be inaccurate, and are not a
+// substitute for a user-calibrated measurement. No state is retained here.
+struct DisplayPhysicalSize final {
+    double width_mm = 0, height_mm = 0;
+    friend bool operator==(const DisplayPhysicalSize&, const DisplayPhysicalSize&) = default;
+};
+// Detached ICC bytes for the output on which this Host is presented. The
+// caller validates their color model and owns the returned copy.
+struct DisplayColorProfile final {
+    std::vector<std::uint8_t> bytes;
+    // A compositor can instead report the exact standard-sRGB encoding as
+    // colorimetric parameters without providing an ICC byte stream.
+    bool standard_srgb=false;
 };
 // Custom chrome extends the application content into the native titlebar.
 // Platforms that cannot do so retain their system chrome.
@@ -219,7 +239,7 @@ public:
                                           HostCallbacks callbacks = {});
 #endif
     [[nodiscard]] core::Result<void> choose_file(FileDialogOptions,FileDialogCompletion);
-#if (defined(__linux__) && !defined(__ANDROID__)) || defined(_WIN32)
+#if (defined(__linux__) && !defined(__ANDROID__)) || defined(_WIN32) || defined(__APPLE__)
     // Borrowed native clipboard endpoint for read/write_multiformat_pasteboard.
     // It is confined to this thread and expires when the owning Host closes.
     [[nodiscard]] core::Result<void*> clipboard_endpoint();
@@ -269,6 +289,18 @@ public:
     // Requires an open window and its owner thread. Returns busy while the
     // compositor has not identified an output; never returns the window size.
     [[nodiscard]] core::Result<DisplayPixels> display_pixels() const;
+    // Requires the same open window and owner thread as display_pixels().
+    // Reports unsupported when the selected output has no reliable physical
+    // dimensions; this operation never estimates a size from a logical DPI.
+    [[nodiscard]] core::Result<DisplayPhysicalSize> display_physical_size() const;
+    // Owner-thread query for this window's output only. No fallback to another
+    // monitor is permitted. The caller supplies an explicit byte limit;
+    // unsupported, ambiguous, pending or oversized output returns an error.
+    [[nodiscard]] core::Result<DisplayColorProfile> display_color_profile(std::size_t maximum_bytes) const;
+    // Replaces the owner-thread notification for output/profile changes. The
+    // callback is retained until replacement or Host destruction; it owns no
+    // display data and may re-query the current window's profile.
+    [[nodiscard]] core::Result<void> set_display_profile_handler(runtime::Task);
     [[nodiscard]] core::Result<HostStats> stats() const;
     [[nodiscard]] core::Result<std::shared_ptr<PresentationSource>> presentation_source() const;
 private:

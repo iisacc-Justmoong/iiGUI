@@ -32,6 +32,7 @@
 #include <iiGUI/NativeDesktop_p.hpp>
 #include <algorithm>
 #include <atomic>
+#include <limits>
 #include <mutex>
 #include <optional>
 #include <thread>
@@ -209,7 +210,7 @@ struct Host::Impl {
     detail::ExternalCloseBarrier external_callback_barrier;
     const std::thread::id owner = std::this_thread::get_id();
     Phase phase = Phase::created;
-    HostCallbacks callbacks;
+    HostCallbacks callbacks;runtime::Task display_profile_handler;
     detail::HostActivity activity;
     detail::WindowForeground foreground;
     detail::Win32WindowVisibility window_visibility;
@@ -601,6 +602,12 @@ struct Host::Impl {
                 ++self->statistics.timer_wakes;
                 self->drain(); break;
             case WM_PAINT: self->paint(); break;
+            case WM_MOVE:
+            case WM_DISPLAYCHANGE:
+            case WM_SETTINGCHANGE:
+                if (self->phase==Phase::running && self->opened_delivered && self->display_profile_handler)
+                    self->display_profile_handler();
+                handled=false;break;
             case WM_SIZE:
                 if (self->phase == Phase::running) {
                     self->update_snapshot();
@@ -812,6 +819,12 @@ core::Result<void> Host::set_application_foreground_handler(std::function<void(b
     if (impl_->phase != Impl::Phase::created) return core::fail(core::ErrorCode::busy, "Application foreground must be configured before run");
     impl_->foreground.set_handler(std::move(handler)); return {};
 }
+core::Result<void> Host::set_display_profile_handler(runtime::Task handler) {
+    if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor,"Display profile notifications require the host owner thread");
+    if (impl_->phase==Impl::Phase::closed) return core::fail(core::ErrorCode::closed,"The host is closed");
+    impl_->display_profile_handler=std::move(handler);
+    return {};
+}
 core::Result<void> Host::set_failure_handler(std::function<void(const core::Error&)> handler) {
     if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor, "Host failure handling requires the owner thread");
     if (impl_->phase != Impl::Phase::created) return core::fail(core::ErrorCode::busy, "Host failure handling must be configured before run or show");
@@ -957,6 +970,54 @@ core::Result<DisplayPixels> Host::display_pixels() const {
     const auto pixels=detail::checked_display_pixels(std::uint64_t(width),std::uint64_t(height));
     if (!pixels) return core::fail(core::ErrorCode::failed,"The display dimensions are invalid");
     return *pixels;
+}
+core::Result<DisplayPhysicalSize> Host::display_physical_size() const {
+    if (auto ready=impl_->ready(); !ready) return std::unexpected(ready.error());
+    MONITORINFOEXW info{};info.cbSize=sizeof(info);
+    const HMONITOR monitor=MonitorFromWindow(impl_->embedded?impl_->external_parent:impl_->window,MONITOR_DEFAULTTONEAREST);
+    if (!monitor || !GetMonitorInfoW(monitor,reinterpret_cast<MONITORINFO*>(&info)))
+        return core::fail(core::ErrorCode::busy,"The window display is not yet available");
+    HDC dc=CreateDCW(L"DISPLAY",info.szDevice,nullptr,nullptr);
+    if (!dc) return core::fail(core::ErrorCode::unsupported,"The display has no physical-size device context");
+    auto width=GetDeviceCaps(dc,HORZSIZE),height=GetDeviceCaps(dc,VERTSIZE);DeleteDC(dc);
+    if (width<=0 || height<=0)
+        return core::fail(core::ErrorCode::unsupported,"The display does not report its physical dimensions");
+    const auto pixelWidth=std::int64_t(info.rcMonitor.right)-info.rcMonitor.left;
+    const auto pixelHeight=std::int64_t(info.rcMonitor.bottom)-info.rcMonitor.top;
+    if (pixelWidth<=0 || pixelHeight<=0) return core::fail(core::ErrorCode::busy,"The display mode is unavailable");
+    if (width!=height && pixelWidth!=pixelHeight && (width>height)!=(pixelWidth>pixelHeight))
+        std::swap(width,height);
+    return DisplayPhysicalSize{double(width),double(height)};
+}
+core::Result<DisplayColorProfile> Host::display_color_profile(std::size_t maximum_bytes) const {
+    if (auto ready=impl_->ready(); !ready) return std::unexpected(ready.error());
+    if (!maximum_bytes) return core::fail(core::ErrorCode::invalid_argument,"A display profile byte limit is required");
+    MONITORINFOEXW info{};info.cbSize=sizeof(info);
+    const auto monitor=MonitorFromWindow(impl_->embedded?impl_->external_parent:impl_->window,MONITOR_DEFAULTTONEAREST);
+    if (!monitor || !GetMonitorInfoW(monitor,reinterpret_cast<MONITORINFO*>(&info)))
+        return core::fail(core::ErrorCode::busy,"The window display is not yet available");
+    HDC dc=CreateDCW(L"DISPLAY",info.szDevice,nullptr,nullptr);
+    if (!dc) return core::fail(core::ErrorCode::unsupported,"The display has no color profile device context");
+    struct ReleaseDC final {HDC dc;~ReleaseDC(){DeleteDC(dc);}} release{dc};
+    try {
+        DWORD length=0;
+        (void)GetICMProfileW(dc,&length,nullptr);
+        if (!length || length>32768) return core::fail(core::ErrorCode::unsupported,"The display ICC profile path is unavailable");
+        std::wstring path(length,L'\0');
+        if (!GetICMProfileW(dc,&length,path.data())) return core::fail(core::ErrorCode::unsupported,"Cannot obtain the display ICC profile path");
+        HANDLE file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+        if (file==INVALID_HANDLE_VALUE) return core::fail(core::ErrorCode::unsupported,"Cannot open the display ICC profile");
+        struct ReleaseFile final {HANDLE value;~ReleaseFile(){CloseHandle(value);}} close{file};
+        LARGE_INTEGER size{};
+        if (!GetFileSizeEx(file,&size) || size.QuadPart<=0) return core::fail(core::ErrorCode::failed,"The display ICC profile has no valid size");
+        if (std::uint64_t(size.QuadPart)>maximum_bytes || std::uint64_t(size.QuadPart)>std::numeric_limits<DWORD>::max())
+            return core::fail(core::ErrorCode::out_of_range,"The display ICC profile exceeds its byte limit");
+        DisplayColorProfile result;result.bytes.resize(static_cast<std::size_t>(size.QuadPart));
+        DWORD count=0;
+        if (!ReadFile(file,result.bytes.data(),static_cast<DWORD>(result.bytes.size()),&count,nullptr) || count!=result.bytes.size())
+            return core::fail(core::ErrorCode::failed,"Cannot read the complete display ICC profile");
+        return result;
+    } catch (...) { return core::fail(core::ErrorCode::failed,"Cannot copy the display ICC profile",std::current_exception()); }
 }
 core::Result<HostStats> Host::stats() const {
     if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor, "Stats require their owning UI thread");

@@ -32,6 +32,7 @@
 #include <cerrno>
 #include <cstring>
 #include <cstdlib>
+#include <limits>
 #include <mutex>
 #include <optional>
 #include <thread>
@@ -97,7 +98,7 @@ struct Host::Impl {
     std::shared_ptr<WakeGate> gate;
     const std::thread::id owner = std::this_thread::get_id();
     Phase phase = Phase::created;
-    HostCallbacks callbacks;
+    HostCallbacks callbacks;runtime::Task display_profile_handler;
     detail::HostActivity activity;
     detail::WindowForeground foreground;
     detail::X11WindowForeground window_foreground;
@@ -110,7 +111,10 @@ struct Host::Impl {
     Window window = 0;
     X11ClipboardEndpoint clipboard_handle;
     int screen = 0;
-    Atom protocols = None, delete_window = None, utf8 = None, title_atom = None, resources = None, active_window_atom = None;
+    Atom protocols = None, delete_window = None, utf8 = None, title_atom = None, resources = None, active_window_atom = None, icc_profile_atom = None;
+#ifdef IIGUI_XRANDR
+    int randr_event_base=0;
+#endif
     bool text_dirty = true;
 
     bool on_owner() const noexcept { return owner == std::this_thread::get_id(); }
@@ -294,6 +298,14 @@ struct Host::Impl {
                 primary->gate->signal();
         }
         if(event.type==PropertyNotify && event.xproperty.window==RootWindow(display,screen) && event.xproperty.atom==active_window_atom){read_activity();return;}
+        if(event.type==PropertyNotify && event.xproperty.window==RootWindow(display,screen) && event.xproperty.atom==icc_profile_atom){
+            if(phase==Phase::running && opened_delivered && display_profile_handler)display_profile_handler();return;
+        }
+#ifdef IIGUI_XRANDR
+        if(randr_event_base && (event.type==randr_event_base+RRNotify || event.type==randr_event_base+RRScreenChangeNotify)){
+            if(phase==Phase::running && opened_delivered && display_profile_handler)display_profile_handler();return;
+        }
+#endif
         if (canvas.native && canvas.native->native_event(&event)) return;
         if (event.type==PropertyNotify && event.xproperty.window==RootWindow(display,screen) && event.xproperty.atom==resources) {
             const auto previous=state.backing_scale; read_scale();
@@ -315,6 +327,8 @@ struct Host::Impl {
             state.visible = false;
             break;
         case ConfigureNotify: {
+            if (opened_delivered && display_profile_handler) display_profile_handler();
+            if (phase!=Phase::running) return;
             const Size size{event.xconfigure.width/state.backing_scale, event.xconfigure.height/state.backing_scale};
             const bool changed = size != state.size;
             state.size = size;
@@ -340,10 +354,16 @@ struct Host::Impl {
         if (!display) throw std::runtime_error("Cannot open X11 DISPLAY; Linux GUI requires a logged-in X11/XWayland desktop");
         screen = DefaultScreen(display);
         const auto root = RootWindow(display, screen);
-        resources=XInternAtom(display,"RESOURCE_MANAGER",False);active_window_atom=XInternAtom(display,"_NET_ACTIVE_WINDOW",False);read_scale();
+        resources=XInternAtom(display,"RESOURCE_MANAGER",False);active_window_atom=XInternAtom(display,"_NET_ACTIVE_WINDOW",False);icc_profile_atom=XInternAtom(display,"_ICC_PROFILE",False);read_scale();
         if (pixels(options.size.width)>32767 || pixels(options.size.height)>32767)
             throw std::invalid_argument("Scaled X11 window exceeds native coordinates");
         XSelectInput(display,root,PropertyChangeMask);
+#ifdef IIGUI_XRANDR
+        int randr_error_base=0;
+        if(XRRQueryExtension(display,&randr_event_base,&randr_error_base))
+            XRRSelectInput(display,root,RRScreenChangeNotifyMask|RROutputChangeNotifyMask|RROutputPropertyNotifyMask);
+        else randr_event_base=0;
+#endif
         window = XCreateSimpleWindow(display, root, 0, 0,
             static_cast<unsigned int>(pixels(options.size.width)),
             static_cast<unsigned int>(pixels(options.size.height)), 0,
@@ -469,6 +489,12 @@ core::Result<void> Host::set_application_foreground_handler(std::function<void(b
     if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor, "Application foreground requires the host owner thread");
     if (impl_->phase != Impl::Phase::created) return core::fail(core::ErrorCode::busy, "Application foreground must be configured before run");
     impl_->foreground.set_handler(std::move(handler)); return {};
+}
+core::Result<void> Host::set_display_profile_handler(runtime::Task handler) {
+    if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor,"Display profile notifications require the host owner thread");
+    if (impl_->phase==Impl::Phase::closed) return core::fail(core::ErrorCode::closed,"The host is closed");
+    impl_->display_profile_handler=std::move(handler);
+    return {};
 }
 core::Result<void> Host::set_failure_handler(std::function<void(const core::Error&)> handler) {
     if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor, "Host failure handling requires the owner thread");
@@ -636,6 +662,90 @@ core::Result<DisplayPixels> Host::display_pixels() const {
     return core::fail(core::ErrorCode::failed,"The X11 display mode has invalid dimensions");
 #else
     return core::fail(core::ErrorCode::unsupported,"X11 display modes require RandR support");
+#endif
+}
+core::Result<DisplayPhysicalSize> Host::display_physical_size() const {
+    if (auto ready=impl_->ready(); !ready) return std::unexpected(ready.error());
+#ifdef IIGUI_XRANDR
+    int major=0,minor=0;
+    if (!XRRQueryVersion(impl_->display,&major,&minor) || major<1 || (major==1&&minor<5))
+        return core::fail(core::ErrorCode::unsupported,"X11 RandR 1.5 monitor information is unavailable");
+    const Window root=RootWindow(impl_->display,impl_->screen);
+    XWindowAttributes window{};int x=0,y=0;Window child=0;
+    if (!XGetWindowAttributes(impl_->display,impl_->window,&window) ||
+        !XTranslateCoordinates(impl_->display,impl_->window,root,0,0,&x,&y,&child))
+        return core::fail(core::ErrorCode::busy,"The X11 window position is unavailable");
+    int count=0;XRRMonitorInfo* monitors=XRRGetMonitors(impl_->display,root,True,&count);
+    if (!monitors || count<=0) {if(monitors)XRRFreeMonitors(monitors);return core::fail(core::ErrorCode::busy,"X11 displays are unavailable");}
+    struct Monitors final {XRRMonitorInfo* value;~Monitors(){XRRFreeMonitors(value);}} cleanup{monitors};
+    const XRRMonitorInfo* selected=nullptr;std::int64_t largest=0;
+    for(int i=0;i<count;++i){const auto& m=monitors[i];
+        const auto w=std::max<std::int64_t>(0,std::min<std::int64_t>(std::int64_t(x)+window.width,std::int64_t(m.x)+m.width)-std::max<std::int64_t>(x,m.x));
+        const auto h=std::max<std::int64_t>(0,std::min<std::int64_t>(std::int64_t(y)+window.height,std::int64_t(m.y)+m.height)-std::max<std::int64_t>(y,m.y));
+        const auto area=w*h;if(area>largest||(area==largest&&area>0&&m.primary)){largest=area;selected=&m;}}
+    if(!selected)return core::fail(core::ErrorCode::busy,"The X11 window is not on a display");
+    if(selected->noutput!=1)return core::fail(core::ErrorCode::unsupported,"Tiled X11 display dimensions are unavailable");
+    XRRScreenResources* resources=XRRGetScreenResourcesCurrent(impl_->display,root);
+    if(!resources)return core::fail(core::ErrorCode::busy,"The X11 display mode is unavailable");
+    struct Resources final {XRRScreenResources* value;~Resources(){XRRFreeScreenResources(value);}} release{resources};
+    XRROutputInfo* output=XRRGetOutputInfo(impl_->display,resources,selected->outputs[0]);
+    if(!output)return core::fail(core::ErrorCode::busy,"The X11 output is unavailable");
+    const auto crtc=output->crtc;auto width=output->mm_width,height=output->mm_height;XRRFreeOutputInfo(output);
+    if(!width || !height)return core::fail(core::ErrorCode::unsupported,"The X11 output has no physical dimensions");
+    if(crtc==None)return core::fail(core::ErrorCode::busy,"The X11 output has no active mode");
+    XRRCrtcInfo* mode=XRRGetCrtcInfo(impl_->display,resources,crtc);
+    if(!mode)return core::fail(core::ErrorCode::busy,"The X11 display mode is unavailable");
+    const auto rotation=mode->rotation;XRRFreeCrtcInfo(mode);
+    if(rotation&(RR_Rotate_90|RR_Rotate_270))std::swap(width,height);
+    return DisplayPhysicalSize{double(width),double(height)};
+#else
+    return core::fail(core::ErrorCode::unsupported,"X11 physical dimensions require RandR support");
+#endif
+}
+core::Result<DisplayColorProfile> Host::display_color_profile(std::size_t maximum_bytes) const {
+    if (auto ready=impl_->ready(); !ready) return std::unexpected(ready.error());
+    if (!maximum_bytes || maximum_bytes>std::numeric_limits<std::size_t>::max()-3 ||
+        (maximum_bytes+3)/4>std::size_t(std::numeric_limits<long>::max()))
+        return core::fail(core::ErrorCode::invalid_argument,"Invalid display profile byte limit");
+#ifdef IIGUI_XRANDR
+    int major=0,minor=0;
+    if (!XRRQueryVersion(impl_->display,&major,&minor) || major<1 || (major==1 && minor<5))
+        return core::fail(core::ErrorCode::unsupported,"X11 display profiles require RandR 1.5");
+    const Window root=RootWindow(impl_->display,impl_->screen);
+    XWindowAttributes window{};int x=0,y=0;Window child=0;
+    if (!XGetWindowAttributes(impl_->display,impl_->window,&window) ||
+        !XTranslateCoordinates(impl_->display,impl_->window,root,0,0,&x,&y,&child))
+        return core::fail(core::ErrorCode::busy,"The X11 window position is unavailable");
+    int count=0;XRRMonitorInfo* monitors=XRRGetMonitors(impl_->display,root,True,&count);
+    if (!monitors || count<=0) {if(monitors)XRRFreeMonitors(monitors);return core::fail(core::ErrorCode::busy,"X11 displays are unavailable");}
+    struct Monitors final {XRRMonitorInfo* value;~Monitors(){XRRFreeMonitors(value);}} cleanup{monitors};
+    const XRRMonitorInfo* selected=nullptr;std::int64_t largest=0;
+    for (int i=0;i<count;++i) {const auto& m=monitors[i];
+        const auto w=std::max<std::int64_t>(0,std::min<std::int64_t>(std::int64_t(x)+window.width,std::int64_t(m.x)+m.width)-std::max<std::int64_t>(x,m.x));
+        const auto h=std::max<std::int64_t>(0,std::min<std::int64_t>(std::int64_t(y)+window.height,std::int64_t(m.y)+m.height)-std::max<std::int64_t>(y,m.y));
+        const auto area=w*h;if(area>largest || (area==largest && area>0 && m.primary)){largest=area;selected=&m;}}
+    if (!selected) return core::fail(core::ErrorCode::busy,"The X11 window is not on a display");
+    if (selected->noutput!=1) return core::fail(core::ErrorCode::unsupported,"The X11 display profile is ambiguous for a tiled output");
+    const Atom atom=XInternAtom(impl_->display,"_ICC_PROFILE",True);
+    if (atom==None) return core::fail(core::ErrorCode::unsupported,"The X11 display has no ICC profile");
+    Atom type=None;int format=0;unsigned long length=0,remaining=0;unsigned char* bytes=nullptr;
+    const auto units=static_cast<long>((maximum_bytes+3)/4);
+    auto status=XRRGetOutputProperty(impl_->display,selected->outputs[0],atom,0,units,False,False,AnyPropertyType,
+                                     &type,&format,&length,&remaining,&bytes);
+    // The root atom can identify the output only when there is a single
+    // monitor; numbered multi-monitor atoms are not reliably ordered.
+    if ((status!=Success || type==None || !bytes || !length) && count==1) {
+        if (bytes) XFree(bytes);bytes=nullptr;type=None;format=0;length=remaining=0;
+        status=XGetWindowProperty(impl_->display,root,atom,0,units,False,AnyPropertyType,&type,&format,&length,&remaining,&bytes);
+    }
+    struct Property final {unsigned char* value;~Property(){if(value)XFree(value);}} property{bytes};
+    if (status!=Success || !bytes || !length || type!=XA_CARDINAL || format!=8)
+        return core::fail(core::ErrorCode::unsupported,"The X11 output has no usable ICC profile");
+    if (remaining || length>maximum_bytes) return core::fail(core::ErrorCode::out_of_range,"The display ICC profile exceeds its byte limit");
+    try {return DisplayColorProfile{std::vector<std::uint8_t>(bytes,bytes+length)};}
+    catch (...) {return core::fail(core::ErrorCode::failed,"Cannot copy the display ICC profile",std::current_exception());}
+#else
+    return core::fail(core::ErrorCode::unsupported,"X11 display profiles require RandR support");
 #endif
 }
 core::Result<HostStats> Host::stats() const {

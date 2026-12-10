@@ -18,6 +18,7 @@ struct WaylandCallbacks final {
     std::function<void(bool)> activity;
     // Preserve the initiating press serial through the deferred input queue.
     std::function<void(WidgetInput,std::uint32_t)> pointer_press;
+    runtime::Task display_profile_changed;
 };
 // One owner-thread connection. Workers only signal Host's eventfd. Protocol
 // objects, clipboard offers and pending transfers retire with the connection.
@@ -45,6 +46,8 @@ public:
     Size size()const;
     double scale()const;
     std::optional<DisplayPixels> display_pixels()const;
+    std::optional<DisplayPhysicalSize> display_physical_size()const;
+    core::Result<DisplayColorProfile> display_color_profile(std::size_t maximum_bytes)const;
     core::Result<ClipboardContent> clipboard();
     core::Result<void> clipboard(const ClipboardContent&);
     core::Result<MultiFormatClipboardData> clipboard_formats(const std::vector<std::string>&);

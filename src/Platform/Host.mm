@@ -124,7 +124,7 @@ struct Host::Impl {
     std::shared_ptr<WakeGate> gate;
     const std::thread::id owner = std::this_thread::get_id();
     Phase phase = Phase::created;
-    HostCallbacks callbacks;
+    HostCallbacks callbacks;runtime::Task display_profile_handler;
     detail::HostActivity activity;
     detail::WindowForeground foreground;
     detail::NativeCallbacks native;
@@ -486,6 +486,12 @@ struct Host::Impl {
                 canvas.dirty=true;gate->signal();
                 if (opened_delivered && callbacks.resized &&
                     (state.size!=previous_size || state.backing_scale!=previous_scale)) callbacks.resized(state.size);
+                if (opened_delivered && display_profile_handler) display_profile_handler();
+            });
+        };
+        native.display_profile_changed = [this] {
+            if (phase==Phase::running && opened_delivered) guard([&] {
+                if (display_profile_handler) display_profile_handler();
             });
         };
         native.may_close = [this] { return may_close(); };
@@ -656,6 +662,12 @@ core::Result<void> Host::set_application_foreground_handler(std::function<void(b
     if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor, "Application foreground requires the host owner thread");
     if (impl_->phase != Impl::Phase::created) return core::fail(core::ErrorCode::busy, "Application foreground must be configured before run");
     impl_->foreground.set_handler(std::move(handler)); return {};
+}
+core::Result<void> Host::set_display_profile_handler(runtime::Task handler) {
+    if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor,"Display profile notifications require the host owner thread");
+    if (impl_->phase==Impl::Phase::closed) return core::fail(core::ErrorCode::closed,"The host is closed");
+    impl_->display_profile_handler=std::move(handler);
+    return {};
 }
 core::Result<void> Host::set_failure_handler(std::function<void(const core::Error&)> handler) {
     if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor, "Host failure handling requires the owner thread");
@@ -1060,6 +1072,42 @@ core::Result<DisplayPixels> Host::display_pixels() const {
     const auto pixels=detail::oriented_display_pixels(width,height,frame.width,frame.height);
     if (!pixels) return core::fail(core::ErrorCode::failed,"The window display mode has invalid dimensions");
     return *pixels;
+}
+core::Result<DisplayPhysicalSize> Host::display_physical_size() const {
+    if (auto ready=impl_->ready(); !ready) return std::unexpected(ready.error());
+    NSScreen* screen=impl_->window.screen;
+    if (!screen) return core::fail(core::ErrorCode::busy,"The window display is not yet available");
+    NSNumber* number=screen.deviceDescription[@"NSScreenNumber"];
+    if (!number) return core::fail(core::ErrorCode::busy,"The window display identifier is unavailable");
+    const auto native=CGDisplayScreenSize(CGDirectDisplayID(number.unsignedIntValue));
+    if (!std::isfinite(native.width) || !std::isfinite(native.height) || native.width<=0 || native.height<=0)
+        return core::fail(core::ErrorCode::unsupported,"The display does not report its physical dimensions");
+    auto width=native.width,height=native.height;
+    const auto frame=screen.frame.size;
+    // CoreGraphics can describe the panel in its native orientation. Match
+    // the current screen orientation, as the pixel-mode query also does.
+    if (width!=height && frame.width!=frame.height && (width>height)!=(frame.width>frame.height))
+        std::swap(width,height);
+    return DisplayPhysicalSize{width,height};
+}
+core::Result<DisplayColorProfile> Host::display_color_profile(std::size_t maximum_bytes) const {
+    if (auto ready=impl_->ready(); !ready) return std::unexpected(ready.error());
+    if (!maximum_bytes) return core::fail(core::ErrorCode::invalid_argument,"A display profile byte limit is required");
+    NSScreen* screen=impl_->window.screen;
+    if (!screen) return core::fail(core::ErrorCode::busy,"The window display is not yet available");
+    NSData* profile=screen.colorSpace.ICCProfileData;
+    if (!profile || !profile.length) return core::fail(core::ErrorCode::unsupported,"The window display has no ICC profile");
+    if (profile.length>maximum_bytes) return core::fail(core::ErrorCode::out_of_range,"The display ICC profile exceeds its byte limit");
+    try {
+        const auto* begin=static_cast<const std::uint8_t*>(profile.bytes);
+        return DisplayColorProfile{std::vector<std::uint8_t>(begin,begin+profile.length)};
+    } catch (...) { return core::fail(core::ErrorCode::failed,"Cannot copy the display ICC profile",std::current_exception()); }
+}
+core::Result<void*> Host::clipboard_endpoint() {
+    if (auto ready=impl_->ready();!ready) return std::unexpected(ready.error());
+    // The system pasteboard is borrowed; the host owns neither its contents
+    // nor the global object and performs no read or write in this query.
+    return (__bridge void*)NSPasteboard.generalPasteboard;
 }
 core::Result<HostStats> Host::stats() const {
     if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor, "Stats require the main thread");

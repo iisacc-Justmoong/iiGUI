@@ -203,7 +203,7 @@
       "document_id": "urn:iisacc:document:5b4bf4bc362485261e21cd120a20960d397b12f500db2d8a2ed1a9574be64687",
       "source": "docs/ExternalPainter.md",
       "agent_json": "docs/ExternalPainter.agent.json",
-      "source_sha256": "fb240a2839e448d59a61d9de73a2b1bed08f139b6e91f68eb73b2e9156037f35",
+      "source_sha256": "aa2173134c90a51d99a5597183febdb0e1625ea1784b98b24a4f46aedbec105b",
       "role": "guide"
     },
     {
@@ -245,7 +245,7 @@
       "document_id": "urn:iisacc:document:37275a1645233afa8a5a76154c80a812a2ec55ce4d5476bf6aaec9c7f745ddb2",
       "source": "docs/HostPlatforms.md",
       "agent_json": "docs/HostPlatforms.agent.json",
-      "source_sha256": "b5dfc577cefa58f8c35637dab39ab5ce271a6af3ae74f9ea5b724ce2c0bb7e17",
+      "source_sha256": "34090960a571b6afd02e13be261e2204ecfc25b4783a24e038c32267ea9a32a5",
       "role": "guide"
     },
     {
@@ -294,7 +294,7 @@
       "document_id": "urn:iisacc:document:758faedc48c4f91a873c359f50eb471456326aab6b6bb4b6665dab60db0281ae",
       "source": "docs/KeyboardFocusAndPressed.md",
       "agent_json": "docs/KeyboardFocusAndPressed.agent.json",
-      "source_sha256": "ebed253667610ddeff4be7514aa5a151658043fca936f24d6f84a721b8b4cbfe",
+      "source_sha256": "de960ca3b4c2278c0bbbff30ad14933ac4dfb88b71d25817eb64b002ada8da76",
       "role": "guide"
     },
     {
@@ -672,7 +672,7 @@
       "document_id": "urn:iisacc:document:304336f9295e06844b2f19fb8d503374056c4761993b8fd2ee8a1c0a6e0f3e97",
       "source": "docs/HEADLESS_WIDGET_TEST_SUPPORT.md",
       "agent_json": "docs/HEADLESS_WIDGET_TEST_SUPPORT.agent.json",
-      "source_sha256": "0034a6c9f63282b7e3098fcd74aaac4b26e9debd9aa2d4080ace731d0b731e86",
+      "source_sha256": "a666b4e6fc1c1beb7518cf11b12287bcf37ce5025724b611f53673cb2a405185",
       "role": "guide"
     }
   ],
@@ -684,7 +684,7 @@
     "source_authority": "markdown"
   },
   "provenance": {
-    "generator": "workspace-docs",
+    "generator": "codex-document-projection",
     "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true

@@ -874,6 +874,14 @@ Cocoa 앱 델리게이트는 운영체제의 파일 열기 요청을 iiGUI 주 �
 경계와 대기열은 창을 띄우지 않는 검사로 검증하며 실제 AppKit 파일 연결은 별도로
 검증해야 한다.
 
+## 창의 디스플레이 색상 프로필
+
+`Host::display_color_profile(maximum_bytes)`는 호스트 소유 스레드에서 창이 놓인 출력의 ICC 바이트 또는 명시된 표준 sRGB 설명을 분리된 값으로 반환한다. 열리지 않은 창, 확인할 수 없는 출력, 초과한 바이트 예산은 오류로 반환한다. `set_display_profile_handler`는 소유 스레드의 변경 알림을 지정한다. C의 `iigui_host_display_color_profile`과 Python의 `host_display_color_profile`도 이 조회를 노출한다. 호스트와 호출자가 결과의 수명·동시 접근을 관리한다.
+
+macOS는 창 화면의 `NSScreen` 색 공간을 사용하고, Windows는 창과 연결된 모니터의 ICM 프로필을 읽는다. Windows의 창 이동·디스플레이·설정 이벤트에서 다시 조회하도록 알리지만 모든 ICC 설정 변경이 이 이벤트로 전달된다는 보장은 없다. X11은 RandR 출력의 `_ICC_PROFILE`을 사용하고 단일 모니터일 때만 루트 속성을 대안으로 사용한다. Wayland는 compositor가 제공하는 `wp_color_management_v1` 출력 설명을 비동기로 받는다. ICC 또는 명시적 sRGB가 아니거나 정보가 아직 없거나 여러 출력 중 하나를 식별할 수 없으면 사용할 수 없다고 반환한다. compositor의 출력 설명이 물리 장치 자체의 ICC와 동일하다는 보장은 없다. Android·iOS·Web은 이 조회를 지원하지 않는다.
+
+프로필 조회 계약의 자동 검사는 창을 열지 않는다. 교차 컴파일은 각 운영체제에서 실제 프로필과 알림이 전달된다는 검증을 대신하지 않는다.
+
 2026-11-04 macOS arm64에서 iiGUI 전체 빌드와 관련 헤드리스 검사 8건이 통과했고,
 대기열은 AddressSanitizer와 UndefinedBehaviorSanitizer도 통과했다. 별도
 `iiGUI.boundary` 검사는 기존 `examples/HelloGUI/iiSDKBuilder.json`의 LVUI SDK

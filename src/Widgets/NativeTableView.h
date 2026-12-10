@@ -119,6 +119,9 @@ class BasicNativeTable final {
         std::uint64_t horizontal_movement = 0, vertical_movement = 0, revision = 0;
         bool live = false, viewport_seen = false, rendering = false, selecting = false, committing = false;
         std::optional<ii::gui::ScrollViewport> pending;
+        // Row-set selection from a controller in rows mode; empty otherwise.
+        bool row_selection = false;
+        std::unordered_set<std::string> selected_rows;
     };
     explicit BasicNativeTable(std::shared_ptr<State> state) : state_(std::move(state)) {}
     [[nodiscard]] static ii::core::Error convert(const TableError& value) {
@@ -210,7 +213,35 @@ class BasicNativeTable final {
         auto snapshot = controller->source_snapshot(); if (!snapshot) return std::unexpected(convert(snapshot.error()));
         if (state->revision != revision || state->authored.controller != controller || (*snapshot)->revision != state->snapshot->revision)
             return ii::core::fail(ii::core::ErrorCode::busy, "Table changed during selection");
-        state->selection = std::move(*selected); state->range = std::move(*range); return {};
+        bool row_selection = false; std::unordered_set<std::string> rows;
+        if constexpr (requires { TableSelectionMode::rows; controller->selected_rows(); }) {
+            auto mode = controller->mode(); if (!mode) return std::unexpected(convert(mode.error()));
+            if (*mode == TableSelectionMode::rows) {
+                auto keys = controller->selected_rows(); if (!keys) return std::unexpected(convert(keys.error()));
+                row_selection = true; rows.insert(keys->begin(), keys->end());
+            }
+        }
+        state->selection = std::move(*selected); state->range = std::move(*range);
+        state->row_selection = row_selection; state->selected_rows = std::move(rows); return {};
+    }
+    // Whether a cell spanning rows x columns from (row, column) is highlighted.
+    [[nodiscard]] static bool cell_selected(const State& state, std::size_t row, std::size_t rows, std::size_t column, std::size_t columns) {
+        if (state.row_selection) {
+            if (!state.snapshot) return false;
+            for (auto item = row; item < row + rows && item < state.snapshot->rows.size(); ++item)
+                if (state.selected_rows.contains(state.snapshot->rows[item].key)) return true;
+            return false;
+        }
+        return state.range && row <= state.range->last_row && row + rows > state.range->first_row &&
+               column <= state.range->last_column && column + columns > state.range->first_column;
+    }
+    // Platform primary modifier: Command on Apple platforms, Control elsewhere.
+    [[nodiscard]] static bool primary_modifier(const WidgetInput& event) noexcept {
+#if defined(__APPLE__)
+        return event.meta;
+#else
+        return event.control;
+#endif
     }
     [[nodiscard]] static ii::core::Result<std::shared_ptr<const TableViewportFrame>> plan(
             const std::shared_ptr<State>& state, const ii::gui::ScrollViewport& viewport) {
@@ -250,7 +281,7 @@ class BasicNativeTable final {
                 value.x=x;value.y=y;value.width=width;value.height=height;
                 value.enabled=state->authored.appearance.enabled&&row_data.enabled&&column_data.enabled&&cell.enabled;
                 value.editable=value.enabled&&state->authored.editable&&column_data.editable&&cell.editable;
-                value.selected=state->authored.appearance.selection_enabled&&state->range&&row<=state->range->last_row&&row+rows>state->range->first_row&&column<=state->range->last_column&&column+columns>state->range->first_column;
+                value.selected=state->authored.appearance.selection_enabled&&cell_selected(*state,row,rows,column,columns);
                 value.current=state->selection&&state->selection->current.row==row_data.key&&state->selection->current.column==column_data.key;
                 const auto key=std::to_string(row_data.key.size())+":"+row_data.key+column_data.key;
                 cells.push_back({key,std::move(value),{float(x),float(y),float(width),float(height)}});
@@ -395,8 +426,7 @@ class BasicNativeTable final {
             const auto right = (std::min)(paint.size.width, x + width), bottom = (std::min)(paint.size.height, y + height);
             if (right <= left || bottom <= top) return;
             const auto& cell = state->snapshot->rows[row].cells[column];
-            const bool selected = a.selection_enabled && state->range && row <= state->range->last_row && row + rows > state->range->first_row &&
-                                  column <= state->range->last_column && column + columns > state->range->first_column;
+            const bool selected = a.selection_enabled && cell_selected(*state, row, rows, column, columns);
             if (selected) output->panels.push_back({{float(left), float(top), float(right-left), float(bottom-top)}, selection, selection});
             const auto padding = (std::min)(a.cell_padding, width / 2), available = width - 2 * padding;
             const auto text_width = (std::min)(available, 8192.), text_height = (std::min)(height, 8192.);
@@ -517,6 +547,28 @@ class BasicNativeTable final {
         if (auto painted=state->row_controls.request_repaint(); !painted) { rollback(); return painted; }
         if (auto painted=state->column_controls.request_repaint(); !painted) { rollback(); return painted; }
         return {};
+    }
+    // Focus-scoped edit command for an application that set edit_command; it
+    // takes precedence over table clipboard keys. Text input and native controls keep keys.
+    template<class S=State> [[nodiscard]] static auto edit_command(const std::shared_ptr<S>& state, const WidgetInput& event) {
+        if constexpr (requires { typename Policy::EditCommand; state->callbacks.edit_command; }) {
+            using Command = typename Policy::EditCommand;
+            std::optional<Command> command;
+            if (!state->callbacks.edit_command || event.text_input_active ||
+                event.native_control_active || event.native_navigation_active) return command;
+            if (event.kind == WidgetInputKind::text) { if (event.content) command = Command::paste; return command; }
+            if (event.kind != WidgetInputKind::key_down || event.alt) return command;
+            const bool primary = primary_modifier(event);
+            if (event.key == WidgetKey::copy || (primary && (event.text == "c" || event.text == "C"))) command = Command::copy;
+            else if (event.key == WidgetKey::cut || (primary && (event.text == "x" || event.text == "X"))) command = Command::cut;
+            else if (primary && (event.text == "v" || event.text == "V")) command = Command::paste;
+#if defined(__APPLE__)
+            else if (primary && (event.key == WidgetKey::backspace || event.key == WidgetKey::delete_forward)) command = Command::delete_selection;
+#else
+            else if (event.key == WidgetKey::delete_forward && !event.control && !event.meta) command = Command::delete_selection;
+#endif
+            return command;
+        } else return std::optional<int>{};
     }
     [[nodiscard]] static ii::core::Result<void> publish_selection(const std::shared_ptr<State>& state) {
         if (auto selected = selection(state); !selected) return selected;
@@ -646,8 +698,7 @@ class BasicNativeTable final {
             const TablePosition position{row_data.key,column_data.key};
             const auto column_number=std::to_string(column_index+1),row_number=std::to_string(row_index+1);
             const auto title=column_data.title.empty()?Policy::format_table_text(state->authored.text.unnamed_column,{{"column",column_number}}):accessibility_excerpt(column_data.title,256);
-            const auto selected=state->range&&row_index>=state->range->first_row&&row_index<=state->range->last_row&&
-                column_index>=state->range->first_column&&column_index<=state->range->last_column;
+            const auto selected=cell_selected(*state,row_index,1,column_index,1);
             const auto current=state->selection&&state->selection->current==position;
             ii::gui::VirtualAccessibilityNode child;
             child.key=accessible_cell_key(position);child.name=Policy::format_table_text(state->authored.text.cell_name,{{"column",title},{"row",row_number}});
@@ -1379,7 +1430,12 @@ class BasicNativeTable final {
         const bool paste_content = event.kind == WidgetInputKind::text && bool(event.content);
         const bool keyboard = event.kind == WidgetInputKind::key_down &&
             (state->authored.appearance.keyboard_navigation || (state->authored.editable && event.key == WidgetKey::enter) ||
-             (state->authored.clipboard_enabled && (copy_key || cut_key || paste_key)));
+             (state->authored.clipboard_enabled && (copy_key || cut_key || paste_key)) ||
+             event.key == WidgetKey::select_all || bool(edit_command(state, event)));
+        if (paste_content) if (auto command = edit_command(state, event)) {
+            if constexpr (requires { state->callbacks.edit_command; }) { auto callback = state->callbacks.edit_command; callback(*command); }
+            return true;
+        }
         if (!pointer && !keyboard && !(state->authored.clipboard_enabled && paste_content)) return false;
         auto controller = state->authored.controller; const auto revision = state->revision;
         auto latest = controller->source_snapshot(); if (!latest) return std::unexpected(convert(latest.error()));
@@ -1400,6 +1456,11 @@ class BasicNativeTable final {
             }
         }
         if (!state->authored.appearance.selection_enabled) return pointer && event.kind == WidgetInputKind::pointer_down;
+        // An application edit-command handler replaces table clipboard keys.
+        if (auto command = edit_command(state, event)) {
+            if constexpr (requires { state->callbacks.edit_command; }) { auto callback = state->callbacks.edit_command; callback(*command); }
+            return true;
+        }
         if (state->authored.clipboard_enabled && (copy_key || cut_key || paste_key || paste_content)) {
             const auto operation = copy_key ? ClipboardOperation::copy : cut_key ? ClipboardOperation::cut : ClipboardOperation::paste;
             auto result = clipboard(state, operation, paste_content ? std::optional<std::string>(event.content->text) : std::nullopt);
@@ -1418,7 +1479,13 @@ class BasicNativeTable final {
             const auto& row_data = state->snapshot->rows[row_index]; const auto& column_data = state->snapshot->columns[column_index];
             if (!row_data.enabled || !column_data.enabled || !row_data.cells[column_index].enabled) return event.kind == WidgetInputKind::pointer_down || state->selecting;
             const TablePosition position{row_data.key, column_data.key};
-            auto changed = controller->select(position, event.kind == WidgetInputKind::pointer_move || event.shift);
+            const bool extend = event.kind == WidgetInputKind::pointer_move || event.shift;
+            auto changed = [&] {
+                // A rows-mode controller toggles with the primary modifier.
+                if constexpr (requires { controller->select(position, extend, true); })
+                    return controller->select(position, extend, event.kind == WidgetInputKind::pointer_down && primary_modifier(event));
+                else return controller->select(position, extend);
+            }();
             if (!changed) return std::unexpected(convert(changed.error()));
             if (!state->live || state->revision != revision || state->authored.controller != controller) return true;
             state->selecting = true;
@@ -1426,6 +1493,15 @@ class BasicNativeTable final {
             if (!state->live || state->revision != revision || state->authored.controller != controller) return true;
             if (*changed) if (auto published = publish_selection(state); !published) return std::unexpected(published.error());
             return true;
+        }
+        if (!event.text_input_active && !event.native_control_active &&
+            (event.key == WidgetKey::select_all || (primary_modifier(event) && !event.shift && !event.alt && (event.text == "a" || event.text == "A")))) {
+            if constexpr (requires { controller->select_all(); }) {
+                auto changed = controller->select_all(); if (!changed) return std::unexpected(convert(changed.error()));
+                if (!state->live || state->revision != revision || state->authored.controller != controller) return true;
+                if (*changed) if (auto published = publish_selection(state); !published) return std::unexpected(published.error());
+                return true;
+            }
         }
         if (event.alt || event.control || event.meta) return false;
         std::optional<TableDirection> direction;

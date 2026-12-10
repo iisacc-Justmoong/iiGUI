@@ -334,6 +334,11 @@ bool Host::is_ui_thread()const noexcept{return impl_->on_owner();}
 core::Result<void> Host::set_application_driver(bool enabled){if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Application driver requires the owner thread");if(impl_->phase!=Impl::Phase::created)return core::fail(core::ErrorCode::busy,"Application driver must be configured before run");if(enabled)return core::fail(core::ErrorCode::unsupported,"Web does not support an independent application driver");return {};}
 core::Result<void> Host::set_application_activity_handler(std::function<void(bool)> handler){if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Application activity requires the host owner thread");if(impl_->phase!=Impl::Phase::created)return core::fail(core::ErrorCode::busy,"Application activity must be configured before run");impl_->activity.set_handler(std::move(handler));return {};}
 core::Result<void> Host::set_application_foreground_handler(std::function<void(bool)> handler){if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Application foreground requires the host owner thread");if(impl_->phase!=Impl::Phase::created)return core::fail(core::ErrorCode::busy,"Application foreground must be configured before run");impl_->foreground.set_handler(std::move(handler));return {};}
+core::Result<void> Host::set_display_profile_handler(runtime::Task handler) {
+    if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor,"Display profile notifications require the host owner thread");
+    if (handler) return core::fail(core::ErrorCode::unsupported,"Display profile notifications are unavailable on this platform");
+    return {};
+}
 core::Result<void> Host::set_failure_handler(std::function<void(const core::Error&)> handler) {
     if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor, "Host failure handling requires the owner thread");
     if (impl_->phase != Impl::Phase::created) return core::fail(core::ErrorCode::busy, "Host failure handling must be configured before run or show");
@@ -378,5 +383,7 @@ core::Result<PixelBuffer> Host::capture_canvas(){if(auto r=impl_->ready();!r)ret
 core::Result<std::reference_wrapper<runtime::EventLoop>> Host::event_loop(){if(auto r=impl_->ready();!r)return std::unexpected(r.error());return std::ref(impl_->dispatch->loop);}
 core::Result<WindowSnapshot> Host::snapshot()const{if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Snapshot requires host owner");if(impl_->phase==Impl::Phase::created)return core::fail(core::ErrorCode::closed,"Host not started");return impl_->state;}
 core::Result<DisplayPixels> Host::display_pixels()const{if(auto ready=impl_->ready();!ready)return std::unexpected(ready.error());return core::fail(core::ErrorCode::unsupported,"The browser cannot reliably identify the physical display mode");}
+core::Result<DisplayPhysicalSize> Host::display_physical_size()const{if(auto ready=impl_->ready();!ready)return std::unexpected(ready.error());return core::fail(core::ErrorCode::unsupported,"The browser cannot identify physical display dimensions");}
+core::Result<DisplayColorProfile> Host::display_color_profile(std::size_t)const{if(auto ready=impl_->ready();!ready)return std::unexpected(ready.error());return core::fail(core::ErrorCode::unsupported,"The browser cannot identify the display ICC profile");}
 core::Result<HostStats> Host::stats()const{if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Stats require host owner");auto result=impl_->statistics;result.loop=impl_->dispatch->loop.stats();result.host=impl_->dispatch->host_stats();return result;}
 }

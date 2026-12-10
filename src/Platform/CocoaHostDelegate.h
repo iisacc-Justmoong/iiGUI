@@ -8,7 +8,7 @@
 
 namespace ii::gui::detail {
 struct NativeCallbacks final {
-    std::function<void()> resize,backing_changed;
+    std::function<void()> resize,backing_changed,display_profile_changed;
     std::function<bool()> may_close;
     std::function<void()> did_close;
     std::function<void()> request_close;

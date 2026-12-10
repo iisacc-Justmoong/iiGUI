@@ -40,6 +40,10 @@
     (void)notification;
     if (callbacks && callbacks->backing_changed) callbacks->backing_changed();
 }
+- (void)windowDidChangeScreen:(NSNotification*)notification {
+    (void)notification;
+    if (callbacks && callbacks->display_profile_changed) callbacks->display_profile_changed();
+}
 - (void)windowDidMiniaturize:(NSNotification*)notification {
     (void)notification;if(callbacks && callbacks->window_visible)callbacks->window_visible(false);
 }

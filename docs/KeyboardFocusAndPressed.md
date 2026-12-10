@@ -9,3 +9,13 @@
 메뉴나 팝오버를 여는 컨트롤은 팝업이 열려 있는 동안 누름 상태를 유지한다. 팝업이 닫히거나 소유 위젯이 제거되면 유지된 누름을 해제하며, 이는 실제 포인터 캡처와 누름·해제 이벤트를 재발행하지 않는다. 팝업과 컨트롤이 같은 창의 서로 다른 콘텐츠 범위에 있더라도 소유 관계가 유지되어야 한다. 키보드로 메뉴를 열면 메뉴에 키보드 포커스가 표시되고, 닫을 때 소유 컨트롤에 포커스가 복귀한다.
 
 macOS 입력 표면은 Command 또는 Control과 함께 누른 Z를 `WidgetKey::undo`, Shift-Z 또는 Y를 `WidgetKey::redo`로 전달한다. 라틴 문자 입력원에서는 변환된 문자를 기준으로 하며, 한글처럼 비라틴 문자를 반환하는 입력원에서는 표준 키 위치를 사용한다. Option이 함께 눌렸거나 수정자 없이 입력된 문자는 이 변환을 거치지 않는다. 텍스트 필드가 포커스를 가진 경우 명령은 해당 필드의 편집 이력에 전달되고, 그 외에는 상위 위젯에서 처리할 수 있다.
+
+## 표·격자의 편집 단축키 (2026-12-09)
+
+`BasicNativeTable`과 `BasicCollectionWidgetNavigation`은 Policy가 `EditCommand` 형식과 `edit_command`
+콜백을 제공하면(LVUI `TableHostPolicy`, `CollectionWidgetPolicy`) 초점 범위의 복사·잘라내기·붙여넣기·삭제
+키를 그 콜백으로 넘긴다. 판정은 `if constexpr (requires …)`로 하므로 이 형식이 없는 다른 Policy는 그대로
+컴파일된다. 입력 필드는 이 위젯들로 라우팅되지 않고, `text_input_active`·`native_control_active`·
+`native_navigation_active`이면 넘기지 않으므로 입력 중 Cmd/Ctrl+C·V를 가로채지 않는다. 표는 컨트롤러가
+행 모드이면 주 수정키+클릭 토글, Shift+클릭 확장, Cmd/Ctrl+A 전체 선택을 해석한다. 헤더 템플릿 변경이라
+iiGUI 라이브러리를 다시 빌드할 필요는 없다.

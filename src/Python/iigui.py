@@ -1,7 +1,7 @@
 """Explicit-library Python access to iiGUI editing and presentation policies.
 
-The caller supplies the native bridge path. No system clipboard, window or
-event loop is accessed by these value-oriented operations.
+The caller supplies the native bridge path. Value-oriented operations do not
+open windows; explicit Host helpers may access the caller-authorized clipboard.
 """
 from __future__ import annotations
 
@@ -12,6 +12,108 @@ import os
 
 class Error(RuntimeError):
     """A native operation rejected the request or could not complete."""
+
+
+def host_display_physical(native_library, host_address):
+    """Read display pixels and millimetres from an existing borrowed Host.
+
+    The caller supplies the iiGUI native library path and a valid Host address,
+    owns its entire lifetime, and invokes this on that host's owner thread.
+    This function creates no window and never searches for a system display.
+    OS-reported physical dimensions are estimates and can be unsupported.
+    """
+    address=host_address.value if isinstance(host_address,ctypes.c_void_p) else host_address
+    if not isinstance(address,int) or isinstance(address,bool) or address<=0:
+        raise ValueError("An existing borrowed host address is required")
+    library=ctypes.CDLL(os.fspath(native_library));query=library.iigui_host_display_physical
+    query.argtypes=[ctypes.c_void_p,ctypes.POINTER(ctypes.c_int32),ctypes.POINTER(ctypes.c_int32),
+                    ctypes.POINTER(ctypes.c_double),ctypes.POINTER(ctypes.c_double),ctypes.c_char_p,ctypes.c_size_t]
+    query.restype=ctypes.c_int
+    width=ctypes.c_int32();height=ctypes.c_int32();width_mm=ctypes.c_double();height_mm=ctypes.c_double()
+    error=ctypes.create_string_buffer(1024)
+    if query(ctypes.c_void_p(address),ctypes.byref(width),ctypes.byref(height),ctypes.byref(width_mm),
+             ctypes.byref(height_mm),error,len(error)):
+        raise Error(error.value.decode("utf-8","replace"))
+    return {"pixel_width":width.value,"pixel_height":height.value,
+            "width_mm":width_mm.value,"height_mm":height_mm.value}
+
+
+def host_display_color_profile(native_library, host_address, maximum_bytes):
+    """Copy an existing Host's output ICC or explicit sRGB description.
+
+    The caller owns the Host and invokes this on its owner thread. Wayland
+    discovery can be pending; no window or fallback display is created.
+    """
+    address=host_address.value if isinstance(host_address,ctypes.c_void_p) else host_address
+    if not isinstance(address,int) or isinstance(address,bool) or address<=0:
+        raise ValueError("An existing borrowed host address is required")
+    if not isinstance(maximum_bytes,int) or isinstance(maximum_bytes,bool) or maximum_bytes<=0:
+        raise ValueError("A positive profile byte limit is required")
+    library=ctypes.CDLL(os.fspath(native_library));query=library.iigui_host_display_color_profile
+    query.argtypes=[ctypes.c_void_p,ctypes.c_size_t,ctypes.POINTER(ctypes.c_ubyte),ctypes.c_size_t,
+                    ctypes.POINTER(ctypes.c_size_t),ctypes.POINTER(ctypes.c_int),ctypes.c_char_p,ctypes.c_size_t]
+    query.restype=ctypes.c_int
+    size=ctypes.c_size_t();srgb=ctypes.c_int();error=ctypes.create_string_buffer(1024)
+    def call(buffer,capacity):
+        if query(ctypes.c_void_p(address),maximum_bytes,buffer,capacity,ctypes.byref(size),ctypes.byref(srgb),error,len(error)):
+            raise Error(error.value.decode("utf-8","replace"))
+    call(None,0)
+    buffer=(ctypes.c_ubyte*size.value)()
+    if size.value:call(buffer,len(buffer))
+    return {"icc":bytes(buffer),"standard_srgb":bool(srgb.value)}
+
+
+def _host_clipboard_call(native_library, host_address, mime):
+    """Validate an explicitly borrowed host and MIME before binding its API."""
+    address=host_address.value if isinstance(host_address,ctypes.c_void_p) else host_address
+    if not isinstance(address,int) or isinstance(address,bool) or address<=0:
+        raise ValueError("An existing borrowed host address is required")
+    if not isinstance(mime,str) or not mime or "\0" in mime:
+        raise ValueError("A MIME type is required")
+    return ctypes.CDLL(os.fspath(native_library)),ctypes.c_void_p(address),mime.encode("utf-8")
+
+
+def host_clipboard_read_custom(native_library, host_address, mime):
+    """Read one MIME value using a live Host on its owner thread.
+
+    Returns bytes or None when absent; the caller owns the Host and result.
+    Presence or size changes between reads are reported as an error.
+    """
+    library,address,name=_host_clipboard_call(native_library,host_address,mime)
+    call=library.iigui_host_clipboard_read_custom
+    call.argtypes=[ctypes.c_void_p,ctypes.c_char_p,ctypes.POINTER(ctypes.c_uint8),ctypes.c_size_t,
+                   ctypes.POINTER(ctypes.c_size_t),ctypes.POINTER(ctypes.c_int),ctypes.c_char_p,ctypes.c_size_t]
+    call.restype=ctypes.c_int
+    size=ctypes.c_size_t();found=ctypes.c_int();error=ctypes.create_string_buffer(1024)
+    if call(address,name,None,0,ctypes.byref(size),ctypes.byref(found),error,len(error)):
+        raise Error(error.value.decode("utf-8","replace"))
+    if not found.value:
+        return None
+    if size.value>64*1024*1024:
+        raise Error("Clipboard representation exceeds the byte budget")
+    original=size.value;data=(ctypes.c_uint8*max(1,original))()
+    if call(address,name,data,original,ctypes.byref(size),ctypes.byref(found),error,len(error)):
+        raise Error(error.value.decode("utf-8","replace"))
+    if not found.value or size.value!=original:
+        raise Error("The clipboard changed while reading")
+    return bytes(data[:original])
+
+
+def host_clipboard_write_custom(native_library, host_address, mime, value):
+    """Replace the clipboard with explicitly supplied custom bytes."""
+    library,address,name=_host_clipboard_call(native_library,host_address,mime)
+    data=bytes(value)
+    if len(data)>64*1024*1024:
+        raise ValueError("Clipboard representation exceeds the byte budget")
+    buffer=(ctypes.c_uint8*max(1,len(data)))()
+    if data:
+        buffer[:len(data)]=data
+    call=library.iigui_host_clipboard_write_custom
+    call.argtypes=[ctypes.c_void_p,ctypes.c_char_p,ctypes.POINTER(ctypes.c_uint8),ctypes.c_size_t,
+                   ctypes.c_char_p,ctypes.c_size_t]
+    call.restype=ctypes.c_int;error=ctypes.create_string_buffer(1024)
+    if call(address,name,buffer,len(data),error,len(error)):
+        raise Error(error.value.decode("utf-8","replace"))
 
 
 class _Bytes(ctypes.Structure):

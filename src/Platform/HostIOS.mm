@@ -646,6 +646,11 @@ core::Result<void> Host::set_application_driver(bool enabled){
 }
 core::Result<void> Host::set_application_activity_handler(std::function<void(bool)> handler){if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Application activity requires the host owner thread");if(impl_->phase!=Impl::Phase::created)return core::fail(core::ErrorCode::busy,"Application activity must be configured before run");impl_->activity.set_handler(std::move(handler));return {};}
 core::Result<void> Host::set_application_foreground_handler(std::function<void(bool)> handler){if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Application foreground requires the host owner thread");if(impl_->phase!=Impl::Phase::created)return core::fail(core::ErrorCode::busy,"Application foreground must be configured before run");impl_->foreground.set_handler(std::move(handler));return {};}
+core::Result<void> Host::set_display_profile_handler(runtime::Task handler) {
+    if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor,"Display profile notifications require the host owner thread");
+    if (handler) return core::fail(core::ErrorCode::unsupported,"Display profile notifications are unavailable on this platform");
+    return {};
+}
 core::Result<void> Host::set_failure_handler(std::function<void(const core::Error&)> handler) {
     if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor, "Host failure handling requires the owner thread");
     if (impl_->phase != Impl::Phase::created) return core::fail(core::ErrorCode::busy, "Host failure handling must be configured before run or show");
@@ -1053,6 +1058,18 @@ core::Result<DisplayPixels> Host::display_pixels() const {
         std::uint64_t(std::llround(native.height)),oriented.width,oriented.height);
     if (!pixels) return core::fail(core::ErrorCode::busy,"The window display orientation is unavailable");
     return *pixels;
+}
+core::Result<DisplayPhysicalSize> Host::display_physical_size() const {
+    if (auto ready=impl_->ready(); !ready) return std::unexpected(ready.error());
+    return core::fail(core::ErrorCode::unsupported,"UIKit does not provide reliable physical display dimensions");
+}
+core::Result<DisplayColorProfile> Host::display_color_profile(std::size_t) const {
+    if (auto ready=impl_->ready(); !ready) return std::unexpected(ready.error());
+    return core::fail(core::ErrorCode::unsupported,"UIKit does not expose the current display ICC profile");
+}
+core::Result<void*> Host::clipboard_endpoint() {
+    if (auto ready=impl_->ready();!ready) return std::unexpected(ready.error());
+    return (__bridge void*)UIPasteboard.generalPasteboard;
 }
 core::Result<HostStats> Host::stats() const {
     if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor, "Stats require the main thread");

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.31)
-project(iiGUI VERSION 0.6.1 LANGUAGES C CXX)
+project(iiGUI VERSION 0.6.4 LANGUAGES C CXX)
 include(./cmake/ModuleImports.cmake)
 set(CMAKE_CXX_EXTENSIONS OFF)
 if(EMSCRIPTEN AND NOT DEFINED CMAKE_CXX_SCAN_FOR_MODULES)
@@ -177,6 +177,8 @@ if(IIGUI_HEADLESS_WIDGET_TEST_API)
 endif()
 set_source_files_properties(src/Widgets/AtSpiDbus.cpp PROPERTIES COMPILE_DEFINITIONS "IIGUI_VERSION_STRING=\"${PROJECT_VERSION}\"")
 target_sources(iiGUI PRIVATE src/Presentation/Motion.cpp src/Presentation/Presentation.cpp)
+target_sources(iiGUI PRIVATE src/Platform/HostDisplayC.cpp src/Platform/HostDisplayC.h)
+target_sources(iiGUI PRIVATE src/Platform/HostClipboardC.cpp src/Platform/HostClipboardC.h)
 target_sources(iiGUI PRIVATE src/Widgets/NativeView.cpp)
 target_sources(iiGUI PRIVATE src/Text/FontDatabase.cpp src/Text/FontMetadata.cpp ${_font_source})
 target_include_directories(iiGUI PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
@@ -185,6 +187,7 @@ target_sources(iiGUI PRIVATE src/Widgets/PaintView.cpp src/Widgets/WidgetSurface
 target_sources(iiGUI PRIVATE src/Widgets/WidgetInteraction.cpp)
 target_sources(iiGUI PRIVATE src/Widgets/EditTargets.cpp)
 target_sources(iiGUI PRIVATE src/Platform/CanvasClipboard.cpp)
+target_sources(iiGUI PRIVATE src/Platform/ClipboardValidation.cpp)
 target_sources(iiGUI PRIVATE src/Platform/DesktopFunctionKeys.cpp)
 target_sources(iiGUI PRIVATE src/Platform/ClipboardMimeMap.cpp)
 target_sources(iiGUI PRIVATE src/Platform/CanvasClipboardPlatform.cpp)
@@ -291,7 +294,8 @@ if(IIGUI_BUILD_PYTHON)
     # Recompile these small, state-free policies into the C ABI so a static
     # iiGUI build does not force the complete native GUI into Python.
     add_library(iiGUIPythonBridge SHARED src/Python/EditingC.cpp src/Widgets/EditTargets.cpp
-        src/Platform/CanvasClipboard.cpp src/Platform/MobilePresentationHostAdapter.cpp)
+        src/Platform/CanvasClipboard.cpp src/Platform/ClipboardValidation.cpp
+        src/Platform/MobilePresentationHostAdapter.cpp)
     target_compile_features(iiGUIPythonBridge PRIVATE cxx_std_23)
     target_compile_definitions(iiGUIPythonBridge PRIVATE IIGUI_STATIC_DEFINE IIGUI_PAINTER_STATIC_DEFINE)
     target_include_directories(iiGUIPythonBridge PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_BINARY_DIR}/include")
@@ -445,7 +449,7 @@ install(FILES
     src/Graphics/SvgImageCache.h
     src/Presentation/Presentation.h
     src/Graphics/Graphics.h src/Graphics/Painter.h src/Graphics/MetalPaintDevice.h src/Graphics/Direct3DPaintDevice.h src/Text/Text.h src/Text/TextBoundary.h src/Text/TextLine.h src/Text/TextRasterCache.h src/Widgets/WidgetInteraction.h
-    src/Platform/Host.h src/Platform/HostFramePaintDevice.h src/Platform/WindowGeometry.h
+    src/Platform/Host.h src/Platform/HostDisplayC.h src/Platform/HostClipboardC.h src/Platform/HostFramePaintDevice.h src/Platform/WindowGeometry.h
     src/Widgets/NativeWidgets.h src/Widgets/PaintView.h
     src/Widgets/EditTargets.h
     src/Platform/CanvasClipboard.h
@@ -656,6 +660,10 @@ if(BUILD_TESTING)
     target_link_libraries(iiGUIDisplayPixelsTests PRIVATE iiGUI::iiGUI)
     target_compile_features(iiGUIDisplayPixelsTests PRIVATE cxx_std_23)
     add_test(NAME iiGUI.display_pixels COMMAND iiGUIDisplayPixelsTests)
+    add_executable(iiGUIDisplayProfileTests tests/display_profile.cpp)
+    target_link_libraries(iiGUIDisplayProfileTests PRIVATE iiGUI::iiGUI)
+    target_compile_features(iiGUIDisplayProfileTests PRIVATE cxx_std_23)
+    add_test(NAME iiGUI.display_profile_contract COMMAND iiGUIDisplayProfileTests)
     add_executable(iiGUIStandalonePainterTests tests/painter_package/main.cpp)
     target_link_libraries(iiGUIStandalonePainterTests PRIVATE iiGUI::Painter)
     add_test(NAME iiGUI.painter_standalone COMMAND iiGUIStandalonePainterTests)
@@ -1328,7 +1336,10 @@ if(BUILD_TESTING)
     add_executable(iiGUIWindowsClipboardPayloadTests tests/clipboard_windows_format.cpp src/Platform/WindowsClipboardPayload.cpp)
     target_link_libraries(iiGUIWindowsClipboardPayloadTests PRIVATE iiSDKCore::Contracts)
     add_test(NAME iiGUI.windows_clipboard_payload COMMAND iiGUIWindowsClipboardPayloadTests)
-    add_executable(iiGUIClipboardMimeMapTests tests/clipboard_mime_map.cpp)
+    # Exercise the same private conversion and validation sources without
+    # requiring the production shared library to export internal symbols.
+    add_executable(iiGUIClipboardMimeMapTests tests/clipboard_mime_map.cpp
+        src/Platform/ClipboardMimeMap.cpp src/Platform/ClipboardValidation.cpp)
     target_link_libraries(iiGUIClipboardMimeMapTests PRIVATE iiGUI::iiGUI)
     add_test(NAME iiGUI.clipboard_mime_map COMMAND iiGUIClipboardMimeMapTests)
     add_executable(iiGUIIOSNamedPickerTests tests/ios_named_picker.cpp)
@@ -1606,6 +1617,7 @@ if(BUILD_TESTING)
     endif()
     if(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
         add_executable(iiGUIWaylandMockHostTests src/Platform/HostWayland.cpp
+            src/Platform/WaylandDisplayUnavailable.cpp src/Widgets/WidgetSurfaceNative.cpp
             tests/wayland_mock_host.cpp tests/wayland_mocks/WaylandConnectionMock.cpp
             tests/wayland_mocks/WidgetSurfaceMock.cpp)
         target_include_directories(iiGUIWaylandMockHostTests BEFORE PRIVATE
@@ -1615,6 +1627,7 @@ if(BUILD_TESTING)
         add_test(NAME iiGUI.wayland_mock_host COMMAND iiGUIWaylandMockHostTests)
         set_tests_properties(iiGUI.wayland_mock_host PROPERTIES TIMEOUT 30)
         add_executable(iiGUIWaylandImeSurfaceTests src/Widgets/NativeWidgetsWayland.cpp
+            src/Widgets/WidgetSurfaceNative.cpp
             tests/wayland_ime_surface.cpp tests/wayland_mocks/WaylandConnectionMock.cpp
             tests/wayland_mocks/NativeCanvasMock.cpp)
         target_include_directories(iiGUIWaylandImeSurfaceTests BEFORE PRIVATE
@@ -1725,7 +1738,7 @@ if(BUILD_TESTING)
     endforeach()
     add_test(NAME iiGUI.fonts_native COMMAND iiGUIFontDatabaseTests native "${CMAKE_CURRENT_SOURCE_DIR}/resources/native")
     set_tests_properties(iiGUI.fonts_native PROPERTIES TIMEOUT 30)
-    add_executable(iiGUIFontMetadataTests tests/font_metadata.cpp)
+    add_executable(iiGUIFontMetadataTests tests/font_metadata.cpp src/Text/FontMetadata.cpp)
     target_link_libraries(iiGUIFontMetadataTests PRIVATE iiGUI::iiGUI)
     foreach(_case pinned missing short unsupported bounds collection standalone)
         add_test(NAME iiGUI.font_metadata_${_case} COMMAND iiGUIFontMetadataTests
@@ -2058,7 +2071,7 @@ if(BUILD_TESTING)
     foreach(_case preferences observers capacity)
         add_test(NAME iiGUI.motion_${_case} COMMAND iiGUIMotionPreferencesTests ${_case})
     endforeach()
-    add_executable(iiGUIColorTests tests/colors.cpp)
+    add_executable(iiGUIColorTests tests/colors.cpp src/Widgets/ColorSurface.cpp)
     target_include_directories(iiGUIColorTests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/include/iiGUI")
     target_compile_definitions(iiGUIColorTests PRIVATE COLOR_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/color-rgba.png")
     target_compile_definitions(iiGUIColorTests PRIVATE COLOR_EXPANSION_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/color-expansion.png")
@@ -2197,7 +2210,7 @@ if(BUILD_TESTING)
             set_tests_properties(iiGUI.anchored_content_${_case} PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
         endforeach()
         add_executable(iiGUIPopupContentNativeTests tests/popup_content_native.mm)
-        target_link_libraries(iiGUIPopupContentNativeTests PRIVATE iiGUI::iiGUI)
+        target_link_libraries(iiGUIPopupContentNativeTests PRIVATE iiGUI::iiGUI "-framework AppKit")
         target_compile_options(iiGUIPopupContentNativeTests PRIVATE -fobjc-arc)
         set_target_properties(iiGUIPopupContentNativeTests PROPERTIES OBJCXX_STANDARD 23 OBJCXX_STANDARD_REQUIRED YES OBJCXX_EXTENSIONS OFF)
         add_test(NAME iiGUI.popup_content_native COMMAND iiGUIPopupContentNativeTests)

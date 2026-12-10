@@ -40,14 +40,14 @@ struct Host::Impl final {
     detail::WaylandChildren<Impl> children;
     Impl* parent=nullptr;
     const std::thread::id owner=std::this_thread::get_id();
-    HostCallbacks callbacks;detail::HostActivity activity;WindowSnapshot state;HostStats statistics;Phase phase=Phase::created;
+    HostCallbacks callbacks;runtime::Task display_profile_handler;detail::HostActivity activity;WindowSnapshot state;HostStats statistics;Phase phase=Phase::created;
     detail::HostFailure failure;detail::CanvasState canvas;
     std::shared_ptr<detail::WidgetState> widgets;std::shared_ptr<detail::NativeDialog> dialog;
     std::shared_ptr<detail::AtSpiHost> accessibility;std::optional<std::uint64_t> accessible_window;
     std::unique_ptr<runtime::FrameLoop> motion_frames;
     std::shared_ptr<MotionPreferences> preferences=std::make_shared<MotionPreferences>();
     detail::WaylandInputQueue inputs;std::optional<std::uint32_t> current_pointer_serial;bool opened=false,draining=false,mounting=false,close_pending=false,configure_pending=false,resized_pending=false,frame_pending=false,native_close_pending=false;
-    bool application_driver=false,owns_wake=true,focused=false,accessibility_layout_pending=false;std::size_t motion_clients=0;
+    bool application_driver=false,owns_wake=true,focused=false,accessibility_layout_pending=false,profile_pending=false;std::size_t motion_clients=0;
     explicit Impl(HostOptions value):options(detail::validate_options(std::move(value))),dispatch(std::make_shared<detail::DispatchState>(options.task_capacity,options.event_loop)){state.title=options.title;state.size=options.size;}
     bool on_owner()const{return owner==std::this_thread::get_id();}
     core::Result<void> ready()const{if(!on_owner())return core::fail(core::ErrorCode::wrong_executor,"Wayland access requires the host owner");if(phase!=Phase::running||close_pending||!opened)return core::fail(core::ErrorCode::closed,"Wayland surface is not configured");return {};}
@@ -116,6 +116,8 @@ struct Host::Impl final {
             }
             if(!opened||close_pending)return;
             if(!parent)activity.deliver();if(close_pending||phase!=Phase::running)return;
+            if(std::exchange(profile_pending,false) && display_profile_handler)display_profile_handler();
+            if(close_pending||phase!=Phase::running)return;
             while(!inputs.empty()&&!close_pending){auto input=*inputs.pop();if(widgets){auto owner=widgets;
                 if(auto* pointer=std::get_if<detail::WaylandPointerEvent>(&input)){
                     struct SerialScope{std::optional<std::uint32_t>& current;~SerialScope(){current.reset();}} scope{current_pointer_serial};
@@ -146,7 +148,8 @@ struct Host::Impl final {
             .input=[this](WidgetInput value){push(std::move(value));},
             .ime=[this](detail::WaylandImeEvent value){push(std::move(value));},
             .activity=[this](bool value){observe_activity(value);},
-            .pointer_press=[this](WidgetInput value,std::uint32_t serial){push(std::move(value),serial);}});
+            .pointer_press=[this](WidgetInput value,std::uint32_t serial){push(std::move(value),serial);},
+            .display_profile_changed=[this]{profile_pending=true;wake->signal();}});
     }
 
 };
@@ -164,6 +167,12 @@ core::Result<void> Host::set_application_foreground_handler(std::function<void(b
     if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor, "Application foreground requires the host owner thread");
     if (impl_->phase != Impl::Phase::created) return core::fail(core::ErrorCode::busy, "Application foreground must be configured before run");
     if (handler) return core::fail(core::ErrorCode::unsupported, "This host has no distinct application foreground signal");
+    return {};
+}
+core::Result<void> Host::set_display_profile_handler(runtime::Task handler) {
+    if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor,"Display profile notifications require the host owner thread");
+    if (impl_->phase==Impl::Phase::closed) return core::fail(core::ErrorCode::closed,"The host is closed");
+    impl_->display_profile_handler=std::move(handler);
     return {};
 }
 core::Result<void> Host::set_failure_handler(std::function<void(const core::Error&)> handler) {
@@ -261,5 +270,7 @@ core::Result<PixelBuffer> Host::capture_canvas(){if(auto r=impl_->surface_ready(
 core::Result<std::reference_wrapper<runtime::EventLoop>> Host::event_loop(){if(auto r=impl_->ready();!r)return std::unexpected(r.error());return std::ref(impl_->dispatch->loop);}
 core::Result<WindowSnapshot> Host::snapshot()const{if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Snapshot requires owner");if(impl_->phase==Impl::Phase::created)return core::fail(core::ErrorCode::closed,"Host not started");return impl_->state;}
 core::Result<DisplayPixels> Host::display_pixels()const{if(auto ready=impl_->surface_ready();!ready)return std::unexpected(ready.error());const auto pixels=impl_->native->display_pixels();if(!pixels)return core::fail(core::ErrorCode::busy,"The Wayland surface has not entered a display");return *pixels;}
+core::Result<DisplayPhysicalSize> Host::display_physical_size()const{if(auto ready=impl_->surface_ready();!ready)return std::unexpected(ready.error());if(!impl_->native->display_pixels())return core::fail(core::ErrorCode::busy,"The Wayland surface has not entered a display");const auto size=impl_->native->display_physical_size();if(!size)return core::fail(core::ErrorCode::unsupported,"The Wayland output has no physical dimensions");return *size;}
+core::Result<DisplayColorProfile> Host::display_color_profile(std::size_t maximum_bytes)const{if(auto ready=impl_->surface_ready();!ready)return std::unexpected(ready.error());return impl_->native->display_color_profile(maximum_bytes);}
 core::Result<HostStats> Host::stats()const{if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Stats require owner");auto result=impl_->statistics;result.loop=impl_->dispatch->loop.stats();result.host=impl_->dispatch->host_stats();return result;}
 }

@@ -61,6 +61,28 @@ private:
         if(focus){auto callback=events_.current_changed;if(callback)callback(snapshot.current_key);}
         if(active_&&admission()&&active_&&selection){auto callback=events_.selection_changed;if(callback)callback(snapshot.selected_keys);}
     }
+    static bool primary(const ii::gui::WidgetInput& event)noexcept{
+#if defined(__APPLE__)
+        return event.meta;
+#else
+        return event.control;
+#endif
+    }
+    // Focus-scoped copy/cut/paste/delete; never while text input or a native control is active.
+    template<class Command> static std::optional<Command> edit_command(const ii::gui::WidgetInput& event){
+        if(event.native_control_active)return std::nullopt;
+        if(event.kind==ii::gui::WidgetInputKind::text)return event.content?std::optional(Command::paste):std::nullopt;
+        using Key=ii::gui::WidgetKey;const bool command=primary(event);
+        if(event.key==Key::copy||(command&&(event.text=="c"||event.text=="C")))return Command::copy;
+        if(event.key==Key::cut||(command&&(event.text=="x"||event.text=="X")))return Command::cut;
+        if(command&&(event.text=="v"||event.text=="V"))return Command::paste;
+#if defined(__APPLE__)
+        if(command&&(event.key==Key::backspace||event.key==Key::delete_forward))return Command::delete_selection;
+#else
+        if(event.key==Key::delete_forward&&!event.control&&!event.meta)return Command::delete_selection;
+#endif
+        return std::nullopt;
+    }
     void reset_click(){last_click_key_.clear();pending_click_key_.clear();last_click_time_=0;last_click_released_=false;}
     ii::core::Result<bool> input(const ii::gui::WidgetInput& event){
         owner();if(!active_)return false;auto admission=admission_;if(!admission)return false;auto admitted=admission();if(!admitted||!active_||!frame_||!frame_->source)return false;
@@ -131,8 +153,14 @@ private:
             if(!pending){last_click_released_=true;return false;}
             reset_click();
             auto callback=events_.activated;if(callback)callback(key);return true;
-        }else if(event.kind==ii::gui::WidgetInputKind::key_down){
+        }else if(event.kind==ii::gui::WidgetInputKind::text||event.kind==ii::gui::WidgetInputKind::key_down){
             if(event.text_input_active||event.native_navigation_active||event.alt)return false;
+            if constexpr(requires{typename Policy::EditCommand;events_.edit_command;}){
+                if(auto edit=edit_command<typename Policy::EditCommand>(event);edit&&events_.edit_command){
+                    auto callback=events_.edit_command;callback(*edit);return true;
+                }
+            }
+            if(event.kind!=ii::gui::WidgetInputKind::key_down)return false;
             using Key=ii::gui::WidgetKey;using Command=CollectionCommand;
             std::optional<Command> command;
             switch(event.key){
@@ -140,7 +168,9 @@ private:
             case Key::up:command=Command::up;break;case Key::down:command=Command::down;break;
             case Key::home:command=Command::home;break;case Key::end:command=Command::end;break;
             case Key::page_up:command=Command::page_previous;break;case Key::page_down:command=Command::page_next;break;
-            case Key::select_all:if(event.control||event.meta)command=Command::select_all;break;
+            // The host reports a select-all command (Command+A on macOS) as its own key.
+            case Key::select_all:command=Command::select_all;break;
+            case Key::character:if(primary(event)&&!event.shift&&(event.text=="a"||event.text=="A"))command=Command::select_all;break;
             case Key::space:if(!event.native_control_active)command=Command::toggle;break;
             case Key::enter:if(!event.native_control_active)command=Command::activate;break;
             case Key::escape:if(!navigation_->state.get().selected_keys.empty())command=Command::clear;break;
