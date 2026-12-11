@@ -78,6 +78,16 @@ class BasicNativeTable final {
         };
         struct Context final { std::string row, column; std::uint64_t source_revision = 0, view_revision = 0; };
         struct StructurePress final { TableStructureIntent intent; std::uint64_t view_revision = 0; };
+        // A completed first click and an optional second press are kept per
+        // table. The source revision and device prevent stale or cross-device
+        // gestures from activating a different row after a refresh.
+        struct RowClick final {
+            std::string row;
+            double x=0, y=0, time=0, down_x=0, down_y=0;
+            std::uint64_t source_revision=0, device_id=0;
+            PointerDevice device=PointerDevice::mouse;
+            bool released=false, pending=false;
+        };
         struct AccessibleAction final {
             std::string key,name;ii::gui::Rect bounds;
             friend bool operator==(const AccessibleAction&,const AccessibleAction&)=default;
@@ -96,6 +106,7 @@ class BasicNativeTable final {
         std::optional<Resize> resize;
         std::optional<Context> context;
         std::optional<StructurePress> structure_press;
+        RowClick row_click;
         std::optional<std::string> sorted_column, pressed_header, focused_header;
         TableSortOrder sort_order = TableSortOrder::ascending;
         ii::gui::Widget root, header, scroll, body, edit_host, row_controls, column_controls, first_row, first_column, row_actions, column_actions;
@@ -578,6 +589,17 @@ class BasicNativeTable final {
         if (state->live && state->callbacks.selection_changed) { auto callback = state->callbacks.selection_changed; callback(state->selection); }
         return {};
     }
+    // Activation is optional in the injected policy and never edits the
+    // source. A callback may retire the widget, so callers must not use its
+    // retained state after invoking it.
+    static bool activate_row(const std::shared_ptr<State>& state, std::string row) {
+        if constexpr (requires { state->callbacks.row_activated; }) {
+            if (!state->live || row.empty() || !state->callbacks.row_activated) return false;
+            auto callback=state->callbacks.row_activated;
+            callback(std::move(row));
+            return true;
+        } else return false;
+    }
     [[nodiscard]] static std::optional<ii::gui::Rect> editor_rect(const std::shared_ptr<State>& state, const TablePosition& position) {
         if (!state->frame) return std::nullopt;
         const auto clipped = [&](double left, double top, double width, double height) -> std::optional<ii::gui::Rect> {
@@ -737,6 +759,8 @@ class BasicNativeTable final {
             auto editing=begin_edit(state);
             if(!editing&&editing.error().code==ii::core::ErrorCode::unsupported){state->failure=editing.error();return {};}
             if(!editing&&editing.error().code!=ii::core::ErrorCode::invalid_argument&&editing.error().code!=ii::core::ErrorCode::not_found)return editing;
+        } else if (action==ii::gui::WidgetInputKind::activate && !state->authored.editable) {
+            (void)activate_row(state,position->row);
         }
         return {};
     }
@@ -1407,7 +1431,7 @@ class BasicNativeTable final {
         if (!state->live || !state->authored.appearance.enabled) return false;
         if (event.kind == WidgetInputKind::context_request) return event.native_content_control_active?ii::core::Result<bool>{false}:context_request(state,event);
         if (state->resize && !state->resize->column) return resize_input(state, event, false);
-        if (Policy::pointer_canceled(event.kind)) { state->selecting = false; return false; }
+        if (Policy::pointer_canceled(event.kind)) { state->selecting = false; state->row_click={}; return false; }
         if (state->editing) {
             if (event.kind == WidgetInputKind::key_down && event.key == WidgetKey::escape) {
                 if (auto canceled = clear_edit(state, true); !canceled) return std::unexpected(canceled.error()); return true;
@@ -1419,7 +1443,9 @@ class BasicNativeTable final {
                 } else return false;
             } else return false;
         }
-        if(event.native_content_control_active||(event.kind==WidgetInputKind::key_down&&event.native_control_active))return false;
+        if(event.native_content_control_active||(event.kind==WidgetInputKind::key_down&&event.native_control_active)) {
+            state->row_click={}; return false;
+        }
         const bool pointer = event.kind == WidgetInputKind::pointer_down || event.kind == WidgetInputKind::pointer_move || event.kind == WidgetInputKind::pointer_up;
         const bool copy_key = event.kind == WidgetInputKind::key_down && (event.key == WidgetKey::copy ||
             ((event.control || event.meta) && (event.text == "c" || event.text == "C")));
@@ -1428,8 +1454,11 @@ class BasicNativeTable final {
         const bool paste_key = event.kind == WidgetInputKind::key_down && (event.control || event.meta) &&
             (event.text == "v" || event.text == "V");
         const bool paste_content = event.kind == WidgetInputKind::text && bool(event.content);
+        bool row_activation=false;
+        if constexpr (requires { state->callbacks.row_activated; }) row_activation=bool(state->callbacks.row_activated);
         const bool keyboard = event.kind == WidgetInputKind::key_down &&
             (state->authored.appearance.keyboard_navigation || (state->authored.editable && event.key == WidgetKey::enter) ||
+             (row_activation && !state->authored.editable && event.key == WidgetKey::enter) ||
              (state->authored.clipboard_enabled && (copy_key || cut_key || paste_key)) ||
              event.key == WidgetKey::select_all || bool(edit_command(state, event)));
         if (paste_content) if (auto command = edit_command(state, event)) {
@@ -1441,7 +1470,7 @@ class BasicNativeTable final {
         auto latest = controller->source_snapshot(); if (!latest) return std::unexpected(convert(latest.error()));
         if (!state->live || state->revision != revision || state->authored.controller != controller) return true;
         if ((*latest)->revision != state->snapshot->revision) {
-            state->selecting = false; if (auto result = refresh(state); !result) return std::unexpected(result.error()); return true;
+            state->selecting = false; state->row_click={}; if (auto result = refresh(state); !result) return std::unexpected(result.error()); return true;
         }
         if (event.kind == WidgetInputKind::pointer_down && state->authored.row_resize_enabled && event.local_position && state->frame) {
             const auto x = event.local_position->x, y = event.local_position->y;
@@ -1467,8 +1496,27 @@ class BasicNativeTable final {
             if (!result) return std::unexpected(result.error()); return true;
         }
         if (pointer) {
-            if (event.kind == WidgetInputKind::pointer_up) { const bool had = state->selecting; state->selecting = false; return had; }
+            if (event.kind == WidgetInputKind::pointer_up) {
+                const bool had=state->selecting; state->selecting=false;
+                auto &click=state->row_click;
+                if (!row_activation || click.row.empty()) { click={}; return had; }
+                const bool same_device=click.device==event.device && (!click.device_id || !event.device_id || click.device_id==event.device_id);
+                bool inside=false;
+                if (event.local_position && state->frame) for (const auto &row:state->frame->rows)
+                    if (row.index<state->snapshot->rows.size() && state->snapshot->rows[row.index].key==click.row &&
+                        event.local_position->y>=row.offset && event.local_position->y<row.offset+row.extent &&
+                        event.local_position->x>=0 && event.local_position->x<state->frame->width) { inside=true; break; }
+                if (!had || !same_device || !inside || event.alt || event.shift || primary_modifier(event) ||
+                    std::hypot(event.x-click.down_x,event.y-click.down_y)>4 ||
+                    click.source_revision!=state->snapshot->revision || !state->selection || state->selection->current.row!=click.row) {
+                    click={}; return had;
+                }
+                if (!click.pending) { click.released=true; return had; }
+                auto row=click.row; click={}; (void)activate_row(state,std::move(row)); return had;
+            }
             if (event.kind == WidgetInputKind::pointer_move && !state->selecting) return false;
+            if (event.kind == WidgetInputKind::pointer_move && !state->row_click.row.empty() &&
+                std::hypot(event.x-state->row_click.down_x,event.y-state->row_click.down_y)>4) state->row_click={};
             if (!event.local_position || !state->frame) return event.kind == WidgetInputKind::pointer_down || state->selecting;
             const auto x = event.local_position->x, y = event.local_position->y;
             auto row = std::ranges::find_if(state->frame->rows, [&](const auto& value) { return y >= value.offset && y < value.offset + value.extent; });
@@ -1492,6 +1540,23 @@ class BasicNativeTable final {
             if (auto focused = state->body.focus(); !focused) return std::unexpected(focused.error());
             if (!state->live || state->revision != revision || state->authored.controller != controller) return true;
             if (*changed) if (auto published = publish_selection(state); !published) return std::unexpected(published.error());
+            if (event.kind==WidgetInputKind::pointer_down && row_activation && !state->authored.editable && state->live &&
+                state->revision==revision && state->authored.controller==controller) {
+                auto &click=state->row_click;
+                if (!(event.buttons&1u) || event.alt || event.shift || primary_modifier(event)) click={};
+                else {
+                    const bool same_device=click.device==event.device && (!click.device_id || !event.device_id || click.device_id==event.device_id);
+                    const bool same=click.released && click.row==position.row && same_device &&
+                        click.source_revision==state->snapshot->revision && std::hypot(event.x-click.x,event.y-click.y)<=4;
+                    const bool timed=event.native_click_count==0 && same && std::isfinite(event.timestamp) && click.time>0 &&
+                        event.timestamp>click.time && event.timestamp-click.time<=0.4;
+                    const bool doubled=same && (event.native_click_count==2 || timed);
+                    click={.row=event.native_click_count>2 ? std::string{} : position.row,
+                           .x=event.x,.y=event.y,.time=std::isfinite(event.timestamp)&&event.timestamp>0 ? event.timestamp : 0,
+                           .down_x=event.x,.down_y=event.y,.source_revision=state->snapshot->revision,
+                           .device_id=event.device_id,.device=event.device,.released=false,.pending=doubled};
+                }
+            }
             return true;
         }
         if (!event.text_input_active && !event.native_control_active &&
@@ -1518,6 +1583,8 @@ class BasicNativeTable final {
                     return std::unexpected(started.error());
                 return true;
             }
+            if (event.key==WidgetKey::enter && !event.text_input_active && !state->authored.editable && state->selection)
+                return activate_row(state,state->selection->current.row);
             return false;
         }
         auto moved = controller->navigate(*direction, event.shift); if (!moved) return std::unexpected(convert(moved.error()));

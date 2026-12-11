@@ -43,6 +43,9 @@ public:
     void select_on_click(bool enabled){owner();if(active_)select_on_click_=enabled;}
     void activate_on_click(bool enabled){owner();if(active_&&click_enabled_!=enabled){click_enabled_=enabled;reset_click();}}
     void activate_on_double_click(bool enabled){owner();if(active_&&double_click_enabled_!=enabled){double_click_enabled_=enabled;reset_click();}}
+    // Hosts may reserve Space for a surrounding view action. Disabling the
+    // toggle leaves the key unhandled so it can reach an ancestor listener.
+    void toggle_on_space(bool enabled){owner();if(active_)toggle_on_space_=enabled;}
     void close(){owner();if(!active_)return;active_=false;watch_.reset();frame_.reset();viewport_.reset();
         reset_click();admission_={};revision_={};events_={};filter_={};navigation_=nullptr;}
 private:
@@ -171,7 +174,7 @@ private:
             // The host reports a select-all command (Command+A on macOS) as its own key.
             case Key::select_all:command=Command::select_all;break;
             case Key::character:if(primary(event)&&!event.shift&&(event.text=="a"||event.text=="A"))command=Command::select_all;break;
-            case Key::space:if(!event.native_control_active)command=Command::toggle;break;
+            case Key::space:if(toggle_on_space_&&!event.native_control_active)command=Command::toggle;break;
             case Key::enter:if(!event.native_control_active)command=Command::activate;break;
             case Key::escape:if(!navigation_->state.get().selected_keys.empty())command=Command::clear;break;
             default:break;
@@ -204,7 +207,7 @@ private:
         auto frame=frame_;(void)navigation_->command(*frame->source,CollectionCommand::clear);
     }
     const std::thread::id owner_=std::this_thread::get_id();
-    bool active_=true,select_on_click_=true,escape_allowed_=true;
+    bool active_=true,select_on_click_=true,escape_allowed_=true,toggle_on_space_=true;
     bool click_enabled_=false,double_click_enabled_=false,last_click_released_=false;
     std::string last_click_key_,pending_click_key_;
     double last_click_time_=0,last_click_x_=0,last_click_y_=0,pending_click_x_=0,pending_click_y_=0;

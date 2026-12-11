@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/FrameworkBoundary.md",
-    "sha256": "af2fcea5c0772b29488e33b9f10c235da96dfb1b4a700c92f371c7d4dbd27941",
-    "bytes": 52234,
-    "line_count": 520,
+    "sha256": "cf2c8b4920924643d32266e99c124d848d1fc0a9e87246fa932b17a0a8f62cf8",
+    "bytes": 53320,
+    "line_count": 533,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -1646,6 +1646,108 @@
       "start_line": 518,
       "end_line": 520,
       "raw": "경고창 모델은 콘텐츠와 액션 사이에 별도 구분선의 위치·너비·두께를 계산한다.\n두 액션과 단일 액션은 콘텐츠 좌우 여백에 맞추고 세 액션은 전체 폭을 사용한다.\n구분선의 색상과 두께는 호출자가 제공하며 카드 테두리의 두께와 독립적이다.\n"
+    },
+    {
+      "id": "b000232",
+      "kind": "blank",
+      "start_line": 521,
+      "end_line": 521,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 522,
+      "end_line": 522,
+      "raw": "## 2026-12-11 표와 컬렉션의 선택적 입력 정책\n",
+      "level": 2,
+      "title": "2026-12-11 표와 컬렉션의 선택적 입력 정책",
+      "id": "b000233"
+    },
+    {
+      "id": "b000234",
+      "kind": "blank",
+      "start_line": 523,
+      "end_line": 523,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 524,
+      "end_line": 524,
+      "raw": "`BasicNativeTable`은 정책이 제공한 행 활성화 콜백이 있고 표가 읽기 전용일 때 더블 클릭, Enter와 접근성 활성화를 행 키로 전달한다. 클릭 쌍의 행·장치·원천 리비전·거리·릴리스 상태를 검증하며 콜백이 위젯을 퇴역할 수 있음을 고려한다. 콜백이 없거나 표가 편집 가능하면 기존 입력 동작을 유지한다.\n",
+      "id": "b000235"
+    },
+    {
+      "id": "b000236",
+      "kind": "blank",
+      "start_line": 525,
+      "end_line": 525,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 526,
+      "end_line": 526,
+      "raw": "`BasicCollectionWidgetNavigation::toggle_on_space`의 기본값은 켜짐이다. 끄면 스페이스바 선택 토글을 수행하지 않고 입력을 상위 위젯에 넘겨 앱이 그 키를 사용할 수 있다. 표와 컬렉션 경로는 LVUI의 합성 입력·생성 코드 검사로 확인했으며 실제 운영체제 창에서의 입력은 확인하지 않았다.\n",
+      "id": "b000237"
+    },
+    {
+      "id": "b000238",
+      "kind": "blank",
+      "start_line": 527,
+      "end_line": 527,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 528,
+      "end_line": 528,
+      "raw": "## 작성·변경 기록\n",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "id": "b000239"
+    },
+    {
+      "id": "b000240",
+      "kind": "blank",
+      "start_line": 529,
+      "end_line": 529,
+      "raw": "\n"
+    },
+    {
+      "kind": "list",
+      "start_line": 530,
+      "end_line": 530,
+      "raw": "- 변경: Codex | 2026-12-11T09:31:36+09:00 | Storage 복원에 필요한 표·컬렉션 입력 계약과 검증 범위 기록\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-11T09:31:36+09:00 | Storage 복원에 필요한 표·컬렉션 입력 계약과 검증 범위 기록",
+          "checked": null
+        }
+      ],
+      "id": "b000241"
+    },
+    {
+      "id": "b000242",
+      "kind": "blank",
+      "start_line": 531,
+      "end_line": 531,
+      "raw": "\n"
+    },
+    {
+      "kind": "thematic_break",
+      "start_line": 532,
+      "end_line": 532,
+      "raw": "---\n",
+      "id": "b000243"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 533,
+      "end_line": 533,
+      "raw": "수정: Codex (OpenAI Codex) · 2026-12-11 09:31 KST · 표·컬렉션 입력 계약 추가\n",
+      "id": "b000244"
     }
   ],
   "outline": [
@@ -1680,6 +1782,22 @@
       "title": "현재 구현과 이전 경계",
       "anchor": "현재-구현과-이전-경계",
       "start_line": 56
+    },
+    {
+      "block_id": "b000233",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "2026-12-11 표와 컬렉션의 선택적 입력 정책",
+      "anchor": "2026-12-11-표와-컬렉션의-선택적-입력-정책",
+      "start_line": 522
+    },
+    {
+      "block_id": "b000239",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "anchor": "작성변경-기록",
+      "start_line": 528
     }
   ],
   "indexes": {
@@ -1776,6 +1894,13 @@
         "context": "paragraph"
       },
       {
+        "block_id": "b000035",
+        "line": 99,
+        "text": "기존 상태를 보존한다. LVUI 토큰과 기존 이벤트 계약은 현재 LVUI 정책 어댑터가",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
         "block_id": "b000039",
         "line": 121,
         "text": "명령이 설정을 바꾸거나 화면을 폐기하면 이전 슬롯의 후속 콜백을 전달하지 않는다.",
@@ -1783,9 +1908,30 @@
         "context": "paragraph"
       },
       {
+        "block_id": "b000039",
+        "line": 123,
+        "text": "제거했고 목록과 계층 패널도 같은 iiGUI 모델로 검증한다. 정책 어댑터의 iiGUI",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
         "block_id": "b000041",
         "line": 134,
         "text": "설정이 재진입하면 이전 배치의 나머지 슬롯을 적용하지 않는다. 단독 LVUI 선언은 생성된 앱이 iiGUI를 직접",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000041",
+        "line": 136,
+        "text": "같은 iiGUI 모델로 검증한다. 목록 패널용 정책 어댑터의 iiGUI 직접 참조는 아직 남아 있다. macOS arm64에서",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000043",
+        "line": 145,
+        "text": "후보는 현재 이미지를 보존한다. LVUI의 기존 아이콘 위젯 헤더는 제거했고 생성된 앱이 디자인 자산을",
         "basis": "lexical_match",
         "context": "paragraph"
       },
@@ -1832,9 +1978,37 @@
         "context": "paragraph"
       },
       {
+        "block_id": "b000085",
+        "line": 289,
+        "text": "후보는 기존 뷰를 보존한다. macOS arm64에서 독립 설치 소비자와 LVUI 생성 뷰의",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000087",
+        "line": 293,
+        "text": "변환하며 알파는 유지한다. 입력 채널의 유효성은 호출자가 검증한다. 패널과 목록이",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000093",
+        "line": 310,
+        "text": "잘못된 기하는 기존 캐시를 보존한다. 현재 래스터 생성은 CPU에서 수행하며 실제",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
         "block_id": "b000105",
         "line": 343,
         "text": "자식 변경은 이전 값을 복원하며, 재진입과 퇴역을 처리하고 동일 설정은 갱신하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000109",
+        "line": 354,
+        "text": "기존 설정을 보존한다. macOS arm64의 독립 설치 소비자 및 LVUI 메뉴 조합을",
         "basis": "lexical_match",
         "context": "paragraph"
       },
@@ -1914,6 +2088,20 @@
         "text": "`iiGUI/ColorPickerLayout.h`는 앱이 주입한 디자인 치수를 사용해 선택기 배치를 계산한다. `iiGUI/NativeColorPickerView.h`는 표면·채널·값·버튼을 조합하고 세션·콜백·취소 수명을 관리한다. iiGUI는 LVUI나 색상 SDK에 의존하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
+      },
+      {
+        "block_id": "b000215",
+        "line": 501,
+        "text": "`iiGUI/ListItemMenuModel.h`는 주입된 메뉴 항목의 중첩·텍스트·아이콘 한도를 검증한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000223",
+        "line": 509,
+        "text": "`iiGUI/FocusRing.h`와 `iiGUI/NativeFocusRingView.h`는 포커스 윤곽의 유효성, 기하, 선형 색 변환, 상태 전환과 위젯 수명을 소유한다. 앱이 색과 모션을 주입하며 전환 중에만 프레임을 요청한다. 잘못된 입력은 기존 상태를 보존한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
       }
     ],
     "commands": [],
@@ -1957,7 +2145,7 @@
     "tables": []
   },
   "provenance": {
-    "generator": "workspace-docs",
+    "generator": "codex-document-projection",
     "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true
