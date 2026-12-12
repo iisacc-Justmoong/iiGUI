@@ -1,7 +1,12 @@
 #pragma once
 
 // C++ public entry for iiGUI; the linked components select the API.
-// Protect declarations from Qt's `slots` macro without changing the caller.
+// Preserve platform and Qt macros while declaring the public C++ API.
+#if defined(small)
+#pragma push_macro("small")
+#undef small
+#define IIGUI_RESTORE_WINDOWS_SMALL
+#endif
 #if defined(slots)
 #pragma push_macro("slots")
 #undef slots
@@ -233,4 +238,8 @@
 #if defined(IIGUI_RESTORE_QT_EMIT)
 #pragma pop_macro("emit")
 #undef IIGUI_RESTORE_QT_EMIT
+#endif
+#if defined(IIGUI_RESTORE_WINDOWS_SMALL)
+#pragma pop_macro("small")
+#undef IIGUI_RESTORE_WINDOWS_SMALL
 #endif
