@@ -10,8 +10,8 @@
   },
   "source": {
     "path": "docs/Images.md",
-    "sha256": "65e0066914bd9a55cc43156907305642b1a97c4d513d88288db4df35fe53d17a",
-    "bytes": 5131,
+    "sha256": "f66b3dd3276193a7703f8468254a81bcade31c78363ff4f4765b368d7fe96b5d",
+    "bytes": 5190,
     "line_count": 72,
     "encoding": "utf-8",
     "language": "ko"
@@ -57,7 +57,7 @@
       "kind": "paragraph",
       "start_line": 10,
       "end_line": 12,
-      "raw": "`rgba_image`의 두 오버로드와 `device_rgba_image`는 Windows 공유 라이브러리\n소비자에서도 동일한 공개 함수로 제공한다. 소비자 실행 검사는 세 함수를 실제로\n연결해 이미지 크기와 바이트를 확인한다.\n"
+      "raw": "`rgba_image`의 두 오버로드와 `device_rgba_image`는 Windows 공유 라이브러리\n소비자에서도 동일한 공개 함수로 제공한다. 소비자 실행 검사는 세 함수를 실제로\n연결해 이미지 크기와 바이트를 확인하며 MSVC의 DLL 연결 불일치 경고를 오류로 다룬다.\n"
     },
     {
       "id": "b000006",

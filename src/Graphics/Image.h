@@ -37,9 +37,9 @@ public:
     [[nodiscard]] std::span<const std::uint8_t> rgba() const noexcept { return pixels_; }
 private:
     RasterImage(std::uint32_t w,std::uint32_t h,std::vector<std::uint8_t> p):width_(w),height_(h),pixels_(std::move(p)) {}
-    friend core::Result<std::shared_ptr<const RasterImage>> rgba_image(std::uint32_t,std::uint32_t,std::vector<std::uint8_t>);
-    friend core::Result<std::shared_ptr<const RasterImage>> rgba_image(std::uint32_t,std::uint32_t,std::vector<std::uint8_t>,ImageBudget);
-    friend core::Result<std::shared_ptr<const RasterImage>> device_rgba_image(std::uint32_t,std::uint32_t,std::vector<std::uint8_t>);
+    friend IIGUI_EXPORT core::Result<std::shared_ptr<const RasterImage>> rgba_image(std::uint32_t,std::uint32_t,std::vector<std::uint8_t>);
+    friend IIGUI_EXPORT core::Result<std::shared_ptr<const RasterImage>> rgba_image(std::uint32_t,std::uint32_t,std::vector<std::uint8_t>,ImageBudget);
+    friend IIGUI_EXPORT core::Result<std::shared_ptr<const RasterImage>> device_rgba_image(std::uint32_t,std::uint32_t,std::vector<std::uint8_t>);
     std::uint32_t width_,height_;
     std::vector<std::uint8_t> pixels_;
 };
