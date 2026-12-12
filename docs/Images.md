@@ -7,6 +7,10 @@ The rasterizer bilinearly samples in premultiplied linear light, widens its filt
 surface. The GPU samples the resulting sRGB texture and blends in linear light.
 There is no mutable pixel view or implicit resource-file access.
 
+`rgba_image`의 두 오버로드와 `device_rgba_image`는 Windows 공유 라이브러리
+소비자에서도 동일한 공개 함수로 제공한다. 소비자 실행 검사는 세 함수를 실제로
+연결해 이미지 크기와 바이트를 확인한다.
+
 `svg_image` accepts <=1 MiB UTF-8 SVG and rasterizes using the native C++
 [LunaSVG 3.5.0](https://github.com/sammycage/lunasvg) asset codec, pinned to commit
 `83c58df8103dc7dca423dfd824992af94d49bed6`. Its PlutoVG dependency is pinned by

@@ -1174,7 +1174,7 @@ core::Result<void> Host::set_desktop_indicator(DesktopIndicatorState value) {
     if(!value.badge.empty() && !value.badge_image)
         return core::fail(core::ErrorCode::invalid_argument,"Windows badges require an application-supplied image");
     try {
-        struct IconGuard final {HICON value=nullptr;~IconGuard(){if(value)DestroyIcon(value);}} action,large,small,badge;
+        struct IconGuard final {HICON value=nullptr;~IconGuard(){if(value)DestroyIcon(value);}} action,large,smallIcon,badge;
         const bool wantAction=value.status_visible && value.action_icon && static_cast<bool>(value.action_activated);
         if(wantAction){action.value=indicator_icon(*value.action_icon);if(!action.value)return core::fail(core::ErrorCode::failed,"Cannot prepare system tray action icon");}
         HICON appIcon=LoadIconW(impl_->instance,MAKEINTRESOURCEW(1));
@@ -1187,8 +1187,8 @@ core::Result<void> Host::set_desktop_indicator(DesktopIndicatorState value) {
             const auto base=resource?resource:appIcon;
             const auto smallSize=static_cast<unsigned>(std::max(1,GetSystemMetrics(SM_CXSMICON)));
             large.value=indicator_icon_with_overlay(base,*value.icon_overlay,value.icon_overlay_bounds,256);
-            small.value=indicator_icon_with_overlay(base,*value.icon_overlay,value.icon_overlay_bounds,smallSize);
-            if(!large.value || !small.value)return core::fail(core::ErrorCode::failed,"Cannot prepare application date icon");
+            smallIcon.value=indicator_icon_with_overlay(base,*value.icon_overlay,value.icon_overlay_bounds,smallSize);
+            if(!large.value || !smallIcon.value)return core::fail(core::ErrorCode::failed,"Cannot prepare application date icon");
         }
         const auto desiredBadge=value.badge.empty()?std::shared_ptr<const RasterImage>{}:value.badge_image;
         auto badgeDescription=native_text(value.badge_accessibility.empty()?value.badge:value.badge_accessibility);
@@ -1229,12 +1229,12 @@ core::Result<void> Host::set_desktop_indicator(DesktopIndicatorState value) {
             }
             if(impl_->indicator_original_saved){
                 SendMessageW(impl_->window,WM_SETICON,ICON_BIG,reinterpret_cast<LPARAM>(large.value?large.value:impl_->indicator_original_large));
-                SendMessageW(impl_->window,WM_SETICON,ICON_SMALL,reinterpret_cast<LPARAM>(small.value?small.value:impl_->indicator_original_small));
+                SendMessageW(impl_->window,WM_SETICON,ICON_SMALL,reinterpret_cast<LPARAM>(smallIcon.value?smallIcon.value:impl_->indicator_original_small));
             }
             if(impl_->indicator_icon_large)DestroyIcon(impl_->indicator_icon_large);
             if(impl_->indicator_icon_small)DestroyIcon(impl_->indicator_icon_small);
             impl_->indicator_icon_large=large.value;large.value=nullptr;
-            impl_->indicator_icon_small=small.value;small.value=nullptr;
+            impl_->indicator_icon_small=smallIcon.value;smallIcon.value=nullptr;
             impl_->indicator_overlay=std::move(value.icon_overlay);impl_->indicator_overlay_bounds=value.icon_overlay_bounds;
         }
         if(impl_->indicator_action_image)DestroyIcon(impl_->indicator_action_image);

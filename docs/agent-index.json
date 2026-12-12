@@ -245,7 +245,7 @@
       "document_id": "urn:iisacc:document:37275a1645233afa8a5a76154c80a812a2ec55ce4d5476bf6aaec9c7f745ddb2",
       "source": "docs/HostPlatforms.md",
       "agent_json": "docs/HostPlatforms.agent.json",
-      "source_sha256": "34090960a571b6afd02e13be261e2204ecfc25b4783a24e038c32267ea9a32a5",
+      "source_sha256": "b78cd77b1fa235981735809aa786c62c6436a537dadf924f8f5080ca87609032",
       "role": "guide"
     },
     {
@@ -273,7 +273,7 @@
       "document_id": "urn:iisacc:document:bb2e84a7bdb324680f469117a9cdeeaca4e9842f1ef05d6ed5ba359cdbea1749",
       "source": "docs/Images.md",
       "agent_json": "docs/Images.agent.json",
-      "source_sha256": "5079f764665de6611fba123561e614652cd793356d14d8e5c058faf446829ea2",
+      "source_sha256": "65e0066914bd9a55cc43156907305642b1a97c4d513d88288db4df35fe53d17a",
       "role": "guide"
     },
     {

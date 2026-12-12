@@ -16,6 +16,18 @@ inline constexpr std::uint64_t maximum_image_pixels=16ull*1024*1024;
 struct ImageBudget final {std::uint64_t maximum_pixels=maximum_image_pixels;};
 enum class ImageFit {stretch,contain,cover};
 enum class ImageStatus {empty,ready};
+class RasterImage;
+// Declare the exported factories before the friend declarations so a DLL
+// consumer and the class definition agree on their linkage on Windows.
+[[nodiscard]] IIGUI_EXPORT core::Result<std::shared_ptr<const RasterImage>> rgba_image(
+    std::uint32_t width,std::uint32_t height,std::vector<std::uint8_t> rgba);
+[[nodiscard]] IIGUI_EXPORT core::Result<std::shared_ptr<const RasterImage>> rgba_image(
+    std::uint32_t width,std::uint32_t height,std::vector<std::uint8_t> rgba,ImageBudget);
+// An RGBA raster already sampled to device pixels, e.g. shaped glyph coverage.
+// At 1:1 with a whole-pixel source crop, the painter aligns it to the display
+// grid. Ordinary images and scaled rasters still use the normal image filter.
+[[nodiscard]] IIGUI_EXPORT core::Result<std::shared_ptr<const RasterImage>> device_rgba_image(
+    std::uint32_t width,std::uint32_t height,std::vector<std::uint8_t> rgba);
 // Immutable encoded-sRGB, straight-alpha RGBA8. Pointer identity is a stable
 // render-cache key. Creation transfers the byte buffer; clients cannot mutate it.
 class IIGUI_EXPORT RasterImage final {
@@ -31,15 +43,6 @@ private:
     std::uint32_t width_,height_;
     std::vector<std::uint8_t> pixels_;
 };
-[[nodiscard]] IIGUI_EXPORT core::Result<std::shared_ptr<const RasterImage>> rgba_image(
-    std::uint32_t width,std::uint32_t height,std::vector<std::uint8_t> rgba);
-[[nodiscard]] IIGUI_EXPORT core::Result<std::shared_ptr<const RasterImage>> rgba_image(
-    std::uint32_t width,std::uint32_t height,std::vector<std::uint8_t> rgba,ImageBudget);
-// An RGBA raster already sampled to device pixels, e.g. shaped glyph coverage.
-// At 1:1 with a whole-pixel source crop, the painter aligns it to the display
-// grid. Ordinary images and scaled rasters still use the normal image filter.
-[[nodiscard]] IIGUI_EXPORT core::Result<std::shared_ptr<const RasterImage>> device_rgba_image(
-    std::uint32_t width,std::uint32_t height,std::vector<std::uint8_t> rgba);
 struct ImageRun;
 struct Rect;
 struct DeviceImagePixels final {
