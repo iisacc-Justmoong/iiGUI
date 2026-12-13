@@ -281,6 +281,12 @@ void vulkan_graph(){
     require(!detail::vulkan_scene_plan(f,200,100),"Vulkan prepared a cyclic source graph");
 }
 void direct3d_graph(){
+    CanvasFrame transparent{.viewport={0,0,200,100},.background={0,0,0,0}};
+    require(!valid_canvas(transparent),"Public raw canvases must retain their opaque-background contract");
+    require(bool(detail::direct3d_scene_plan(transparent,200,100)),
+        "Direct3D must accept a valid transparent internal widget surface");
+    transparent.background.alpha=1.1f;
+    require(!detail::direct3d_scene_plan(transparent,200,100),"Direct3D admitted an invalid surface alpha");
     auto f=graph();const auto plan=detail::direct3d_scene_plan(f,200,100);
     require(plan&&plan->order.count==3&&plan->order.order[0]==2&&plan->order.order[1]==0&&plan->order.order[2]==1,
         "Direct3D scene passes are not dependency ordered");
