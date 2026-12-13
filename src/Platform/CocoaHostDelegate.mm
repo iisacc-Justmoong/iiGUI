@@ -1,8 +1,36 @@
 #include "CocoaHostDelegate.h"
 #include "HostFileRequests.h"
+#import <CoreServices/CoreServices.h>
 #include <utility>
 
 @implementation IIGUIHostDelegate
+- (void)installQuitAppleEventHandler {
+    [NSAppleEventManager.sharedAppleEventManager setEventHandler:self
+        andSelector:@selector(handleQuitAppleEvent:withReplyEvent:)
+        forEventClass:kCoreEventClass andEventID:kAEQuitApplication];
+}
+- (void)applicationWillFinishLaunching:(NSNotification*)notification {
+    (void)notification;
+    // AppKit installs its default core-event handlers during startup. Reapply
+    // the host-owned quit handler after that installation when needed.
+    [self installQuitAppleEventHandler];
+}
+- (void)handleQuitAppleEvent:(NSAppleEventDescriptor*)event withReplyEvent:(NSAppleEventDescriptor*)reply {
+    (void)event;
+    // The accepted path lets Host::run unwind normally after the event reply;
+    // AppKit's default NSTerminateCancel would falsely report cancellation.
+    __block bool accepted=false;
+    void (^request)(void)=^{
+        accepted=callbacks && callbacks->request_close && callbacks->request_close();
+    };
+    // Self-addressed Apple events may be dispatched on their sender thread.
+    // All host/window callbacks and their lifetimes belong to the main thread.
+    if (NSThread.isMainThread) request();
+    else dispatch_sync(dispatch_get_main_queue(),request);
+    if (!accepted)
+        [reply setParamDescriptor:[NSAppleEventDescriptor descriptorWithInt32:userCanceledErr]
+                     forKeyword:keyErrorNumber];
+}
 - (void)applicationDidBecomeActive:(NSNotification*)notification {
     (void)notification;if(callbacks && callbacks->activity)callbacks->activity(true);
 }

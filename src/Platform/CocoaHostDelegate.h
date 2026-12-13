@@ -11,7 +11,9 @@ struct NativeCallbacks final {
     std::function<void()> resize,backing_changed,display_profile_changed;
     std::function<bool()> may_close;
     std::function<void()> did_close;
-    std::function<void()> request_close;
+    // True only when this close request was accepted; the Apple event reply
+    // uses it to distinguish a clean close from a document-save veto.
+    std::function<bool()> request_close;
     std::function<void(double,double)> frame;
     std::function<bool(std::vector<std::string>)> files;
     std::function<void(bool)> activity;
@@ -25,5 +27,6 @@ struct NativeCallbacks final {
     ii::gui::detail::NativeCallbacks* callbacks;
 }
 - (void)requestQuit:(id)sender;
+- (void)installQuitAppleEventHandler;
 - (void)displayFrame:(CADisplayLink*)sender API_AVAILABLE(macos(14.0));
 @end
