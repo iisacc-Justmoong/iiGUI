@@ -404,13 +404,15 @@ struct Host::Impl {
         } @catch (NSException* error) { remember_failure(native_error(error)); }
         return accepted;
     }
-    void close_by_request() noexcept {
-        if (phase != Phase::running) return;
+    bool close_by_request() noexcept {
+        if (phase == Phase::closed) return true;
+        if (phase != Phase::running) return false;
         if (embedded) {
             if(may_close())did_close();
         } else if (application_driver) {
             if (may_close()) force_close();
         } else guard([&] { [window performClose:nil]; });
+        return phase != Phase::running;
     }
     void discard_timer() {
         if (timer) { CFRunLoopTimerInvalidate(timer); CFRelease(timer); timer = nullptr; }
@@ -497,7 +499,7 @@ struct Host::Impl {
         };
         native.may_close = [this] { return may_close(); };
         native.did_close = [this] { guard([&] { did_close(); }); };
-        native.request_close = [this] { close_by_request(); };
+        native.request_close = [this] { return close_by_request(); };
         native.frame = [this](double target,double interval) { display_frame(target,interval); };
         native.files = [this](std::vector<std::string> paths){bool accepted=false;guard([&]{if(phase==Phase::running&&callbacks.files_opened&&pending_files.admit(std::move(paths))){accepted=true;gate->signal();}});return accepted;};
         native.activity = [this](bool value){guard([&]{if(!secondary && phase==Phase::running){activity.observe(value);gate->signal();}});};
@@ -511,6 +513,7 @@ struct Host::Impl {
         delegate->callbacks = &native;
         if(!secondary && !external_application){
         application.delegate = delegate;
+        [delegate installQuitAppleEventHandler];
         [application setActivationPolicy:NSApplicationActivationPolicyRegular];
 
         previous_menu = application.mainMenu;
@@ -628,6 +631,9 @@ struct Host::Impl {
             [window orderOut:nil];
             [window close];
         }
+        if (!secondary && !external_application && delegate)
+            [NSAppleEventManager.sharedAppleEventManager removeEventHandlerForEventClass:kCoreEventClass
+                                                                            andEventID:kAEQuitApplication];
         if (application.delegate == delegate) application.delegate = nil;
         if(!secondary && !external_application)application.mainMenu = previous_menu;
         menu_commands=nil;

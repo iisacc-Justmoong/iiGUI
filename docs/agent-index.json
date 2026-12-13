@@ -245,7 +245,7 @@
       "document_id": "urn:iisacc:document:37275a1645233afa8a5a76154c80a812a2ec55ce4d5476bf6aaec9c7f745ddb2",
       "source": "docs/HostPlatforms.md",
       "agent_json": "docs/HostPlatforms.agent.json",
-      "source_sha256": "b78cd77b1fa235981735809aa786c62c6436a537dadf924f8f5080ca87609032",
+      "source_sha256": "b1c3002a8b2fbdbcb13383eae057030c0bd9a521424e24a85def12eaa0574785",
       "role": "guide"
     },
     {
