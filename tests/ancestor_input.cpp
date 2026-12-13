@@ -225,9 +225,33 @@ void native_pointer(){
     check(!retired.set_native_pointer_hidden(true),"A retired widget changed the native cursor");
     check(changes==std::vector<bool>{true,false},"Nested cursor requests did not reach the owning surface");
 }
+void secondary_pointer(){
+    using K=gui::WidgetInputKind;
+    Fixture f;
+    int observed=0;
+    good(f.panel.set_input_handler([&](const gui::WidgetInput& event)->core::Result<bool>{
+        if(event.kind==K::pointer_down && (event.buttons&2))++observed;
+        return false;
+    }));
+    const auto bounds=take(f.button.snapshot()).bounds;
+    const auto x=bounds.x+bounds.width/2, y=bounds.y+bounds.height/2;
+    good(f.state->input({.kind=K::pointer_down,.x=x,.y=y,.buttons=2}));
+    good(f.state->input({.kind=K::pointer_up,.x=x,.y=y,.buttons=0}));
+    check(observed==1,"A custom ancestor did not receive the secondary pointer press");
+    check(f.clicks==0,"A secondary click invoked a primary button action");
+    good(f.state->input({.kind=K::pointer_down,.x=x,.y=y,.buttons=1}));
+    good(f.state->input({.kind=K::pointer_up,.x=x,.y=y,.buttons=0}));
+    check(f.clicks==1,"The secondary click disrupted a subsequent primary click");
+    good(f.state->input({.kind=K::pointer_down,.x=x,.y=y,.buttons=4}));
+    good(f.state->input({.kind=K::pointer_up,.x=x,.y=y,.buttons=0}));
+    check(f.clicks==1,"A middle click invoked a primary button action");
+    good(f.state->input({.kind=K::pointer_down,.x=x,.y=y}));
+    good(f.state->input({.kind=K::pointer_up,.x=x,.y=y}));
+    check(f.clicks==2,"Legacy synthetic clicks without button information changed");
+}
 }
 int main(int argc,char** argv){try{
     const std::string name=argc>1?argv[1]:"ancestor";
-    if(name=="ancestor")ancestor();else if(name=="text")text();else if(name=="adjustment")adjustment();else if(name=="passthrough")passthrough();else if(name=="reentrant_release")reentrant_release();else if(name=="native_pointer")native_pointer();else throw std::runtime_error("Unknown ancestor input test");
+    if(name=="ancestor")ancestor();else if(name=="text")text();else if(name=="adjustment")adjustment();else if(name=="passthrough")passthrough();else if(name=="reentrant_release")reentrant_release();else if(name=="native_pointer")native_pointer();else if(name=="secondary_pointer")secondary_pointer();else throw std::runtime_error("Unknown ancestor input test");
     std::cout<<"Native ancestor input "<<name<<" passed without a window\n";
 }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}}

@@ -32,3 +32,8 @@ D3D11은 blur를 effect fragment shader 안에서 실행하므로 `backdrop_blur
 구분한다. 정적 프레임은 재실행하지 않으며 바뀐 프레임은 inline blur를 다시 실행한다.
 활성 backdrop snapshot 저장소와 복사 횟수를 기록하며, 없는 shadow 중간 텍스처를
 할당된 것처럼 보고하지 않는다. Metal의 효과 보관 성능을 Windows 성공으로 주장하지 않는다.
+
+Windows 표면은 오른쪽 버튼을 누를 때 기존 포인터 입력을 사용자 정의 핸들러에
+전달한 다음 같은 위치의 `context_request`를 전달한다. 눌림·이동·놓기와 중복
+클릭 정보는 유지하고, 주 버튼을 함께 누른 경우에는 별도 메뉴 요청을 만들지 않는다.
+숨긴 시험 전용 HWND에서 실제 Windows 어댑터의 입력 순서·버튼·좌표를 검사한다.

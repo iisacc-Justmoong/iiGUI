@@ -567,7 +567,7 @@
       "document_id": "urn:iisacc:document:780b7c07bb3bb9d820dc6cee29af33dd4c7440aa24a1c9d0bd1e6e904f994481",
       "source": "docs/WidgetInteraction.md",
       "agent_json": "docs/WidgetInteraction.agent.json",
-      "source_sha256": "1118d4f552e9db408e29793d2d5d82eb571757a51b3be76accc4e45875816505",
+      "source_sha256": "27b28ca9218686812a2358f58eac49b8730db875831c741255fc2676b6912159",
       "role": "guide"
     },
     {
@@ -595,7 +595,7 @@
       "document_id": "urn:iisacc:document:14bed2497488d7f8bda74a25d7f3225bce5e70cd610664ff812ada1a8cd5ba75",
       "source": "docs/WindowsRegression.md",
       "agent_json": "docs/WindowsRegression.agent.json",
-      "source_sha256": "51eee0406b62c41cbaae2aefde1cf92df69f0ac4eecc4dbeb32a536461e17b63",
+      "source_sha256": "e6da9a39416279a658a0816829fe43286d9ba3c243ef067237d2c1441b96227e",
       "role": "guide"
     },
     {

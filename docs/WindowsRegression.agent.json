@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/WindowsRegression.md",
-    "sha256": "51eee0406b62c41cbaae2aefde1cf92df69f0ac4eecc4dbeb32a536461e17b63",
-    "bytes": 2553,
-    "line_count": 34,
+    "sha256": "e6da9a39416279a658a0816829fe43286d9ba3c243ef067237d2c1441b96227e",
+    "bytes": 2986,
+    "line_count": 39,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -139,6 +139,20 @@
       "start_line": 30,
       "end_line": 34,
       "raw": "D3D11은 blur를 effect fragment shader 안에서 실행하므로 `backdrop_blurs`와\n`shadow_blurs`는 실제 효과 draw 횟수이다. Metal의 보관된 별도 blur pass 계수와\n구분한다. 정적 프레임은 재실행하지 않으며 바뀐 프레임은 inline blur를 다시 실행한다.\n활성 backdrop snapshot 저장소와 복사 횟수를 기록하며, 없는 shadow 중간 텍스처를\n할당된 것처럼 보고하지 않는다. Metal의 효과 보관 성능을 Windows 성공으로 주장하지 않는다.\n"
+    },
+    {
+      "id": "b000017",
+      "kind": "blank",
+      "start_line": 35,
+      "end_line": 35,
+      "raw": "\n"
+    },
+    {
+      "id": "b000018",
+      "kind": "paragraph",
+      "start_line": 36,
+      "end_line": 39,
+      "raw": "Windows 표면은 오른쪽 버튼을 누를 때 기존 포인터 입력을 사용자 정의 핸들러에\n전달한 다음 같은 위치의 `context_request`를 전달한다. 눌림·이동·놓기와 중복\n클릭 정보는 유지하고, 주 버튼을 함께 누른 경우에는 별도 메뉴 요청을 만들지 않는다.\n숨긴 시험 전용 HWND에서 실제 Windows 어댑터의 입력 순서·버튼·좌표를 검사한다.\n"
     }
   ],
   "outline": [

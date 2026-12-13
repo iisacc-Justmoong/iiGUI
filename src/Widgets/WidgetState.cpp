@@ -4616,6 +4616,9 @@ core::Result<void> WidgetState::input_impl(const WidgetInput& incoming,WidgetInp
         }
     } else if(event.kind==WidgetInputKind::scroll || event.kind==WidgetInputKind::context_request) return {};
     if(event.kind!=WidgetInputKind::focus_lost&&!event.text_service){if(auto handled=route_input_handler(event);!handled)return std::unexpected(handled.error());else if(*handled)return {};}
+    // Custom input handlers still receive secondary presses, but the default
+    // button behavior must not treat them as a primary activation.
+    if(event.kind==WidgetInputKind::pointer_down && event.buttons && !(event.buttons&1u))return {};
     const auto hit=impl_->hit(event.x,event.y);
     const auto hover=impl_->transient_feedback_enabled(hit)?hit:absent;
     const auto move_slider=[&](std::size_t index,double v) -> core::Result<void> {

@@ -105,7 +105,10 @@ struct NativeWidgetSurface::Impl final {
             auto input=event(down?WidgetInputKind::pointer_down:up?WidgetInputKind::pointer_up:WidgetInputKind::pointer_move);input.x=GET_X_LPARAM(l)/dpi;input.y=GET_Y_LPARAM(l)/dpi;
             if(down)input.native_click_count=doubled?2:1;
             input.buttons=((w&MK_LBUTTON)?1:0)|((w&MK_RBUTTON)?2:0)|((w&MK_MBUTTON)?4:0)|((w&MK_XBUTTON1)?8:0)|((w&MK_XBUTTON2)?16:0);
-            if(down){SetFocus(parent);const bool already_captured=GetCapture()==parent;SetCapture(parent);if(!wake||!already_captured)owned_capture=true;}send(std::move(input));
+            const bool context=(code==WM_RBUTTONDOWN||code==WM_RBUTTONDBLCLK)&&!(w&MK_LBUTTON);
+            if(down){SetFocus(parent);const bool already_captured=GetCapture()==parent;SetCapture(parent);if(!wake||!already_captured)owned_capture=true;}
+            if(context){auto request=input;request.kind=WidgetInputKind::context_request;request.native_click_count=0;send(std::move(input));send(std::move(request));}
+            else send(std::move(input));
             if(up&&owned_capture&&GetCapture()==parent){releasing_capture=true;ReleaseCapture();releasing_capture=false;owned_capture=false;}caret();return true;
         }
         if(code==WM_POINTERDOWN||code==WM_POINTERUPDATE||code==WM_POINTERUP){POINTER_PEN_INFO pen{};const auto id=GET_POINTERID_WPARAM(w);if(!GetPointerPenInfo(id,&pen))return false;POINT point=pen.pointerInfo.ptPixelLocation;ScreenToClient(parent,&point);auto input=event(code==WM_POINTERDOWN?WidgetInputKind::pointer_down:code==WM_POINTERUP?WidgetInputKind::pointer_up:WidgetInputKind::pointer_move);input.x=point.x/dpi;input.y=point.y/dpi;input.device=(pen.penFlags&PEN_FLAG_ERASER)?PointerDevice::eraser:PointerDevice::pen;input.device_id=id;input.pressure=(pen.penMask&PEN_MASK_PRESSURE)?std::clamp(pen.pressure/1024.,0.,1.):1;input.tilt_x=pen.tiltX;input.tilt_y=pen.tiltY;input.rotation=pen.rotation;input.buttons=(pen.pointerInfo.pointerFlags&POINTER_FLAG_FIRSTBUTTON)?1:0;send(std::move(input));return true;}
