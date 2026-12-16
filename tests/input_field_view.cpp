@@ -1,4 +1,5 @@
 #include "input_field_policy.h"
+#include "../src/Platform/UIKitTextInputProtocol.h"
 #include <iiGUI/WidgetState.h>
 #include <memory>
 #include <optional>
@@ -40,4 +41,44 @@ void retained_handle_releases_model(){using namespace ii::gui;using View=BasicNa
  good(root.set_content([&](WidgetBuilder& b)->ii::core::Result<void>{auto field=View::create(b,{},"input",input);if(!field)return std::unexpected(field.error());view=*field;return {};}));
  auto weak=TrackingPolicy::last;check(!weak.expired(),"Text boundary was not retained while active");
  good(root.clear_content());check(weak.expired(),"Retired input handle retained text model resources");tree->close();}
-int main(){callback_retirement();retained_handle_releases_model();}
+
+// Exercise the real native field and UIKit text service through the retained
+// drawing path, so a correct model with stale on-screen ink fails this test.
+void text_edits_refresh_retained_drawing(){
+ using namespace ii::gui;using View=BasicNativeInputField<input_field_test::Policy>;
+ struct Host final {
+  std::shared_ptr<detail::WidgetState> tree;
+  std::optional<WidgetSnapshot> focus(){auto r=tree->focused_text_editor();return r?std::move(*r):std::nullopt;}
+  ii::core::Result<TextContent> read(std::string_view id,TextRange range){auto w=tree->find(id);if(!w)return std::unexpected(w.error());return w->text_content(range);}
+  ii::core::Result<TextInputGeometry> geometry(std::string_view id,TextRange range){auto w=tree->find(id);if(!w)return std::unexpected(w.error());return w->text_geometry(range);}
+  ii::core::Result<std::size_t> position(std::string_view id,double x,double y){auto w=tree->find(id);if(!w)return std::unexpected(w.error());return w->text_position(x,y);}
+  ii::core::Result<void> send(WidgetInput event){return tree->input(event);}
+ } host{std::make_shared<detail::WidgetState>([](ii::runtime::Task task){task();})};
+ std::optional<View> field;input_field_test::Configuration options;options.placeholder="Type here";
+ good(host.tree->construct([&](WidgetBuilder& builder)->ii::core::Result<void>{
+  auto content=builder.content_host({},"container",{300,60});if(!content)return std::unexpected(content.error());
+  return content->set_content([&](WidgetBuilder& child)->ii::core::Result<void>{
+   auto made=View::create(child,{},"input",options);if(!made)return std::unexpected(made.error());field=std::move(*made);return {};
+  });
+ }));
+ const auto has_placeholder=[](const CanvasFrame& frame){
+  const auto contains=[](const auto& values){for(const auto& text:values)if(text.text=="Type here")return true;return false;};
+  if(contains(frame.texts))return true;for(const auto& layer:frame.overlays)if(contains(layer.texts))return true;return false;
+ };
+ const auto ink=[](const CanvasFrame& frame)->std::shared_ptr<const RasterImage>{
+  if(!frame.images.empty())return frame.images.front().image;
+  for(const auto& layer:frame.overlays)if(!layer.images.empty())return layer.images.front().image;
+  return {};
+ };
+ (void)take(host.tree->drawing_snapshot({300,60}));good(field->root().focus());
+ const auto before=take(host.tree->drawing_snapshot({300,60}));check(has_placeholder(before),"Empty input did not show its placeholder");
+ detail::UIKitTextInputProtocol protocol;const auto generation=take(protocol.state(host)).generation;
+ good(protocol.insert(host,generation,"a"));const auto first=take(host.tree->drawing_snapshot({300,60}));
+ check(!has_placeholder(first)&&bool(ink(first)),"Typed text left the placeholder in the retained drawing");
+ good(protocol.insert(host,generation,"b"));const auto second=take(host.tree->drawing_snapshot({300,60}));
+ check(bool(ink(second))&&ink(second)!=ink(first),"A subsequent edit reused stale text ink");
+ good(field->set_text(""));const auto cleared=take(host.tree->drawing_snapshot({300,60}));
+ check(has_placeholder(cleared)&&!ink(cleared),"An external text reset left stale ink on screen");
+ host.tree->close();
+}
+int main(){callback_retirement();retained_handle_releases_model();text_edits_refresh_retained_drawing();}

@@ -4,6 +4,7 @@
 #import <QuartzCore/QuartzCore.h>
 #include <iiGUI/Host.h>
 #include "DisplayPixelsPolicy.h"
+#include "InitialWindowPlacement.h"
 #include <iiSDKCore/Core/Text/Utf8.h>
 #include <iiGUI/DispatchState.h>
 #include <iiGUI/HostCommon.h>
@@ -557,7 +558,20 @@ struct Host::Impl {
         }
         window.contentMinSize = NSMakeSize(options.minimum_size.width, options.minimum_size.height);
         window.delegate = delegate;
-        [window center];
+        // AppKit's implicit centering follows the window's initial screen,
+        // which may be a secondary display. Only the primary host selects
+        // the menu-bar display; child windows keep their existing behavior.
+        NSScreen* primary = !secondary ? NSScreen.screens.firstObject : nil;
+        if (primary) {
+            const auto area = primary.visibleFrame;
+            const auto size = window.frame.size;
+            const auto origin = detail::initial_window_origin(
+                {area.origin.x, area.origin.y, area.size.width, area.size.height},
+                {size.width, size.height});
+            [window setFrameOrigin:NSMakePoint(origin.x, origin.y)];
+        } else {
+            [window center];
+        }
         }
 
         CFRunLoopSourceContext context{};

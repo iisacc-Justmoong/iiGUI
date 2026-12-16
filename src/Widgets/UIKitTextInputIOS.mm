@@ -43,10 +43,7 @@ namespace {
 struct UIKitHost final {
     WidgetSurfaceCallbacks callbacks;
     std::optional<WidgetSnapshot> focus(){
-        if(!callbacks.accessibility)return {};
-        for(auto& node:callbacks.accessibility())
-            if(node.visible&&node.focused&&node.text_input&&node.enabled&&!node.input_blocked)return node;
-        return {};
+        return focused_editor_snapshot(callbacks);
     }
     ii::core::Result<TextContent> read(std::string_view id,TextRange range){
         return callbacks.text_content?callbacks.text_content(id,range):ii::core::fail(ii::core::ErrorCode::closed,"UIKit text reader unavailable");

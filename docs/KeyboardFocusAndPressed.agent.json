@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/KeyboardFocusAndPressed.md",
-    "sha256": "de960ca3b4c2278c0bbbff30ad14933ac4dfb88b71d25817eb64b002ada8da76",
-    "bytes": 3039,
-    "line_count": 21,
+    "sha256": "72690d121d965717bd034a3f33dee3e9985d86b5315215cedb95fc8cc8456c99",
+    "bytes": 4106,
+    "line_count": 30,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -130,6 +130,78 @@
       "end_line": 21,
       "raw": "`BasicNativeTable`과 `BasicCollectionWidgetNavigation`은 Policy가 `EditCommand` 형식과 `edit_command`\n콜백을 제공하면(LVUI `TableHostPolicy`, `CollectionWidgetPolicy`) 초점 범위의 복사·잘라내기·붙여넣기·삭제\n키를 그 콜백으로 넘긴다. 판정은 `if constexpr (requires …)`로 하므로 이 형식이 없는 다른 Policy는 그대로\n컴파일된다. 입력 필드는 이 위젯들로 라우팅되지 않고, `text_input_active`·`native_control_active`·\n`native_navigation_active`이면 넘기지 않으므로 입력 중 Cmd/Ctrl+C·V를 가로채지 않는다. 표는 컨트롤러가\n행 모드이면 주 수정키+클릭 토글, Shift+클릭 확장, Cmd/Ctrl+A 전체 선택을 해석한다. 헤더 템플릿 변경이라\niiGUI 라이브러리를 다시 빌드할 필요는 없다.\n",
       "id": "b000015"
+    },
+    {
+      "id": "b000016",
+      "kind": "blank",
+      "start_line": 22,
+      "end_line": 22,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 23,
+      "end_line": 23,
+      "raw": "iOS 입력 표면은 자신이 포커스한 편집기의 UIKit 키보드 프레임 변경을 관찰한다. 키보드가 표면의 가로 전체와 아래쪽에 닿으면 그 높이를 모달 배치에서 제외하며, 암막과 원래 콘텐츠의 크기는 유지한다. 닫히거나 화면 크기가 바뀌면 현재 좌표를 다시 사용하고, 떠 있는 키보드는 전체 너비를 가린 것으로 간주하지 않는다. 화면별 키보드 높이를 고정하지 않으며 수명 종료 후 알림이 도착해도 위젯을 다시 실행하지 않는다. `iiGUI.sheet_model`과 `iiGUI.sheet_view`는 키보드 영역 계산, 모달 위치, 스크롤, 암막 및 닫힌 뒤 복원을 검사한다. 떠 있는 키보드와 입력란의 개별 충돌 회피는 이 계약에 포함되지 않는다.\n",
+      "id": "b000017"
+    },
+    {
+      "id": "b000018",
+      "kind": "blank",
+      "start_line": 24,
+      "end_line": 24,
+      "raw": "\n"
+    },
+    {
+      "kind": "thematic_break",
+      "start_line": 25,
+      "end_line": 25,
+      "raw": "---\n",
+      "id": "b000019"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 26,
+      "end_line": 26,
+      "raw": "수정: Codex (GPT-6) · 2026-12-15 17:56 KST · iOS 모달의 키보드 가림 영역과 회귀 검사를 기록\n",
+      "id": "b000020"
+    },
+    {
+      "id": "b000021",
+      "kind": "blank",
+      "start_line": 27,
+      "end_line": 27,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 28,
+      "end_line": 28,
+      "raw": "## 작성·변경 기록\n",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "id": "b000022"
+    },
+    {
+      "id": "b000023",
+      "kind": "blank",
+      "start_line": 29,
+      "end_line": 29,
+      "raw": "\n"
+    },
+    {
+      "kind": "list",
+      "start_line": 30,
+      "end_line": 30,
+      "raw": "- 변경: Codex | 2026-12-15T17:56:51+09:00 | iOS 모달의 키보드 가림 영역과 회귀 검사를 기록.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-15T17:56:51+09:00 | iOS 모달의 키보드 가림 영역과 회귀 검사를 기록.",
+          "checked": null
+        }
+      ],
+      "id": "b000024"
     }
   ],
   "outline": [
@@ -148,6 +220,14 @@
       "title": "표·격자의 편집 단축키 (2026-12-09)",
       "anchor": "표격자의-편집-단축키-2026-12-09",
       "start_line": 13
+    },
+    {
+      "block_id": "b000022",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "anchor": "작성변경-기록",
+      "start_line": 28
     }
   ],
   "indexes": {
@@ -177,6 +257,13 @@
         "block_id": "b000009",
         "line": 9,
         "text": "메뉴나 팝오버를 여는 컨트롤은 팝업이 열려 있는 동안 누름 상태를 유지한다. 팝업이 닫히거나 소유 위젯이 제거되면 유지된 누름을 해제하며, 이는 실제 포인터 캡처와 누름·해제 이벤트를 재발행하지 않는다. 팝업과 컨트롤이 같은 창의 서로 다른 콘텐츠 범위에 있더라도 소유 관계가 유지되어야 한다. 키보드로 메뉴를 열면 메뉴에 키보드 포커스가 표시되고, 닫을 때 소유 컨트롤에 포커스가 복귀한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000017",
+        "line": 23,
+        "text": "iOS 입력 표면은 자신이 포커스한 편집기의 UIKit 키보드 프레임 변경을 관찰한다. 키보드가 표면의 가로 전체와 아래쪽에 닿으면 그 높이를 모달 배치에서 제외하며, 암막과 원래 콘텐츠의 크기는 유지한다. 닫히거나 화면 크기가 바뀌면 현재 좌표를 다시 사용하고, 떠 있는 키보드는 전체 너비를 가린 것으로 간주하지 않는다. 화면별 키보드 높이를 고정하지 않으며 수명 종료 후 알림이 도착해도 위젯을 다시 실행하지 않는다. `iiGUI.sheet_model`과 `iiGUI.sheet_view`는 키보드 영역 계산, 모달 위치, 스크롤, 암막 및 닫힌 뒤 복원을 검사한다. 떠 있는 키보드와 입력란의 개별 충돌 회피는 이 계약에 포함되지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       }

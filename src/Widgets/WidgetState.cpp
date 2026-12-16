@@ -1089,9 +1089,16 @@ struct WidgetState::Impl final {
             arrange(0,{0,0,float(fill_viewport?size.width:nodes[0].kind==WidgetKind::absolute_stack?std::min(size.width,natural.width):size.width),float(fill_viewport?size.height:std::min(size.height,std::max(1.0,natural.height)))});
         }
         interactions_dirty=true;
-        const auto area=popup_viewport(size);
+        const auto full_area=popup_viewport(size);
         for(auto index:visual_popups) {
             auto& n=nodes[index];auto& p=*n.popup;auto natural=measure(index);const auto& o=p.options;
+            // Keep the underlying canvas and scrim window-sized; only modal
+            // placement excludes a docked keyboard reported by the surface.
+            auto area=full_area;
+            if(p.popover&&p.popover->modal)if(auto surface=presentation_surface()){
+                const auto inset=surface->keyboard_bottom_inset();
+                if(std::isfinite(inset)&&inset>0)area.height=float(std::max(0.,double(area.height)-inset));
+            }
             if(p.popover&&p.popover->adaptive_layout){
                 auto resolved=adaptive_frame(index,area);
                 if(!resolved){p.layout_failure=resolved.error();continue;}
@@ -1721,7 +1728,8 @@ core::Result<void> WidgetState::attach(void* parent, WidgetSurfaceFactory factor
         .touch_scrollable=[weak](double x,double y){if(auto owner=weak.lock())return owner->touch_scrollable_at(x,y);return false;},
         .touch_begin=[weak](double time){if(auto owner=weak.lock()){auto invoke=owner->impl_->invoke;invoke([owner,time]{auto r=owner->touch_begin(time);if(!r)throw std::runtime_error(r.error().message);});}},
         .touch_end=[weak](double time){if(auto owner=weak.lock()){auto invoke=owner->impl_->invoke;invoke([owner,time]{auto r=owner->touch_end(time);if(!r)throw std::runtime_error(r.error().message);});}},
-        .touch_cancel=[weak]{if(auto owner=weak.lock()){auto invoke=owner->impl_->invoke;invoke([owner]{auto r=owner->touch_cancel();if(!r)throw std::runtime_error(r.error().message);});}}});
+        .touch_cancel=[weak]{if(auto owner=weak.lock()){auto invoke=owner->impl_->invoke;invoke([owner]{auto r=owner->touch_cancel();if(!r)throw std::runtime_error(r.error().message);});}},
+        .viewport_changed=[weak]{if(auto owner=weak.lock();owner&&owner->impl_->active){auto invoke=owner->impl_->invoke;invoke([owner]{if(owner->impl_->active)owner->impl_->invalidate(true);});}}});
     if(!surface)return core::fail(core::ErrorCode::failed,"Widget surface factory returned no surface");
     impl_->resolved_font_family=surface->resolve_font_family(impl_->appearance.font_family);
     impl_->resolved_compact_font_family=surface->resolve_font_family("Inter");

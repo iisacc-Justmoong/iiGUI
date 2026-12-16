@@ -27,6 +27,10 @@
     unsigned int textNoticeDepth;
     BOOL textNoticeValue;
     id<UITextInputDelegate> textNoticeDelegate;
+    // UIKit keyboard frames use screen coordinates and are owned by this
+    // surface only while its editor is first responder.
+    CGRect keyboardScreenFrame;
+    bool keyboardFrameValid;
 }
 - (std::optional<ii::gui::WidgetSnapshot>)editor;
 - (void)synchronizeEditor;

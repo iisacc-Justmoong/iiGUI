@@ -1,6 +1,7 @@
 #include <iiGUI/NativeSheetView.h>
 #include <iiGUI/SrgbColor.h>
 #include <iiGUI/WidgetState.h>
+#include <iiGUI/WidgetSurface.h>
 
 #include <memory>
 #include <optional>
@@ -22,6 +23,29 @@ const ii::gui::TextRun& text_run(const ii::gui::CanvasFrame& frame, std::string_
     for (const auto& layer : frame.overlays) for (const auto& run : layer.texts) if (run.text == text) return run;
     throw std::runtime_error("Sheet text was not drawn");
 }
+struct KeyboardSurfaceState final {
+    double inset=0;
+    ii::gui::detail::WidgetSurfaceCallbacks callbacks;
+};
+// Surface geometry is injected so the same retained popup path can be tested
+// without starting UIKit or showing a window.
+struct KeyboardSurface final : ii::gui::detail::WidgetSurface {
+    std::shared_ptr<KeyboardSurfaceState> state;
+    explicit KeyboardSurface(std::shared_ptr<KeyboardSurfaceState> value):state(std::move(value)){}
+    void invalidate() override {} void accessibility_changed() override {}
+    void accessibility_value_changed(std::string_view) override {}
+    void set_frame_paced(bool) override {} void flush() override {}
+    ii::gui::Size size() const override { return {800,600}; }
+    double keyboard_bottom_inset() const override { return state->inset; }
+    double backing_scale() const override { return 1; }
+    std::string resolve_font_family(std::string_view value) const override { return std::string(value); }
+    ii::gui::GraphicsInfo info() override { return {}; }
+    ii::gui::PixelBuffer capture() override { return {}; }
+    bool native_event(const void*) override { return false; }
+#if defined(_WIN32)
+    std::optional<std::intptr_t> native_result(const void*) override { return {}; }
+#endif
+};
 }
 
 int main() {
@@ -181,4 +205,41 @@ int main() {
     require(take(direct->viewport().snapshot()).scroll_offset>0,
             "A resized root Sheet did not receive user scrolling");
     good(directHost.clear_content());direct.reset();directTree->close();
+
+    auto surfaceState=std::make_shared<KeyboardSurfaceState>();
+    auto keyboardTree=std::make_shared<detail::WidgetState>([](ii::runtime::Task task){task();});
+    auto keyboardHost=take(keyboardTree->content_host({},"keyboardHost",{800,600}));
+    std::optional<NativeSheet> keyboardSheet;
+    good(keyboardHost.set_content([&](WidgetBuilder& builder)->ii::core::Result<void>{
+        auto made=NativeSheet::create(builder,{},"keyboardSheet",input,{},
+            [](WidgetBuilder& child,Widget parent)->ii::core::Result<void>{
+                for(int i=0;i<30;++i){auto label=child.label(parent,"line"+std::to_string(i),{.text="Scrollable content"});
+                    if(!label)return std::unexpected(label.error());}
+                return {};
+            });
+        if(!made)return std::unexpected(made.error());keyboardSheet=*made;return {};
+    }));
+    good(keyboardTree->attach(nullptr,[&](void*,detail::WidgetSurfaceCallbacks callbacks){
+        surfaceState->callbacks=std::move(callbacks);return std::make_unique<KeyboardSurface>(surfaceState);
+    }));
+    good(keyboardSheet->root().open_at(0,0));
+    (void)take(keyboardTree->drawing_snapshot({800,600}));
+    const auto normal=take(keyboardSheet->root().snapshot()).bounds;
+    require(std::abs(normal.y*2+normal.height-600)<.1,"Sheet was not centered before keyboard presentation");
+    surfaceState->inset=300;require(bool(surfaceState->callbacks.viewport_changed),"Surface cannot signal keyboard geometry changes");
+    surfaceState->callbacks.viewport_changed();
+    const auto reduced=take(keyboardTree->drawing_snapshot({800,600}));
+    const auto visible=take(keyboardSheet->root().snapshot()).bounds;
+    require(std::abs(visible.y*2+visible.height-300)<.1 && visible.y+visible.height<=300,
+            "Sheet did not center in the area above the keyboard");
+    auto clipped=take(keyboardSheet->viewport().snapshot());
+    require(clipped.content_height>clipped.bounds.height,"Keyboard-constrained sheet lost scrolling");
+    bool fullScrim=false;
+    for(const auto& layer:reduced.overlays)for(const auto& panel:layer.panels)
+        if(panel.bounds==reduced.viewport)fullScrim=true;
+    require(fullScrim,"Keyboard-constrained sheet reduced the full-window backdrop");
+    surfaceState->inset=0;surfaceState->callbacks.viewport_changed();
+    (void)take(keyboardTree->drawing_snapshot({800,600}));
+    require(take(keyboardSheet->root().snapshot()).bounds==normal,"Sheet did not restore after the keyboard closed");
+    auto retired=surfaceState->callbacks.viewport_changed;keyboardTree->close();retired();
 }

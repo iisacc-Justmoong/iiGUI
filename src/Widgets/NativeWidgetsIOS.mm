@@ -5,6 +5,7 @@
 #include <iiGUI/NativeCanvas.h>
 #include <iiGUI/MobileInput.h>
 #include <iiGUI/Desktop.h>
+#include "KeyboardOcclusion.h"
 #include "../Platform/UIKitDisplayScale.h"
 #include "../Platform/TouchInputBridge.h"
 #import "UIKitTextInputIOS.h"
@@ -38,7 +39,7 @@ WidgetKey key(UIKeyboardHIDUsage code){switch(code){case UIKeyboardHIDUsageKeybo
 @implementation IIGUIIOSSurface
 - (BOOL)canBecomeFirstResponder{return YES;}
 - (UIView*)inputView{auto value=[self editor];return value&&value->enabled&&!value->read_only?nil:hiddenKeyboard;}
-- (std::optional<WidgetSnapshot>)editor {try{if(auto focused=callbacks.focused_editor)return focused();auto snapshot=callbacks.accessibility;if(snapshot)for(auto& n:snapshot())if(n.visible&&n.focused&&n.text_input&&!n.input_blocked)return n;}catch(...){try{auto failure=callbacks.failure;if(failure)failure(std::current_exception());}catch(...){}}return {};}
+- (std::optional<WidgetSnapshot>)editor {try{return focused_editor_snapshot(callbacks);}catch(...){try{auto failure=callbacks.failure;if(failure)failure(std::current_exception());}catch(...){}}return {};}
 - (void)synchronizeEditor {
     IIGUIIOSSurface* lifetime __attribute__((objc_precise_lifetime))=self;
     if(syncingInputViews){pendingInputViews=true;return;}
@@ -166,6 +167,18 @@ WidgetKey key(UIKeyboardHIDUsage code){switch(code){case UIKeyboardHIDUsageKeybo
     return resigned;
 }
 - (void)resignForBackground:(NSNotification*)notification {(void)notification;hardwareKeys.clear();(void)touchRouter.cancel();try{if(callbacks.input)callbacks.input({.kind=WidgetInputKind::focus_lost});}catch(...){if(callbacks.failure)callbacks.failure(std::current_exception());}pointer=nil;}
+// Notifications arrive on UIKit's main thread. Keep only the OS geometry;
+// requesting layout and lifetime checks remain with the widget owner.
+- (void)keyboardFrameChanged:(NSNotification*)notification {
+    if (!self.window || (!self.isFirstResponder && !keyboardFrameValid)) return;
+    UIScreen* source = [notification.object isKindOfClass:UIScreen.class] ? notification.object : nil;
+    if (source && source != self.window.screen) return;
+    NSValue* value = notification.userInfo[UIKeyboardFrameEndUserInfoKey];
+    keyboardFrameValid = self.isFirstResponder && [self editor].has_value() && value != nil;
+    if (keyboardFrameValid) keyboardScreenFrame = value.CGRectValue;
+    try { if (callbacks.viewport_changed) callbacks.viewport_changed(); }
+    catch (...) { if (callbacks.failure) callbacks.failure(std::current_exception()); }
+}
 - (NSArray*)accessibilityElements {if(!callbacks.accessibility)return @[];NSMutableArray* result=[NSMutableArray new];auto snapshot=callbacks.accessibility();
     auto live=[NSMutableSet new];for(const auto& n:snapshot)[live addObject:native(n.id)];
     for(NSString* key in peers.allKeys)if(![live containsObject:key]){auto item=peers[key];item->read={};item->send={};[peers removeObjectForKey:key];}
@@ -180,7 +193,7 @@ struct NativeWidgetSurface::Impl final {
     ~Impl(){if(view){[NSNotificationCenter.defaultCenter removeObserver:view];view->paint={};view->callbacks={};view->textTokenizer=nil;view->textDelegate=nil;view->markedStyle=nil;for(IIGUIIOSElement* item in view->peers.allValues){item->read={};item->send={};}[view->peers removeAllObjects];canvas.reset();[view removeFromSuperview];}}
 };
 NativeWidgetSurface::NativeWidgetSurface(void* value,WidgetSurfaceCallbacks callbacks):impl_(std::make_unique<Impl>()){
-    fonts();auto parent=(__bridge UIView*)value;if(!parent)throw std::invalid_argument("UIKit surface requires a parent");auto view=[[IIGUIIOSSurface alloc] initWithFrame:parent.bounds];impl_->view=view;view->callbacks=std::move(callbacks);initialize_uikit_text_input(view);view->peers=[NSMutableDictionary new];view->editing=@"";view->hiddenKeyboard=[[UIView alloc] initWithFrame:CGRectZero];view.multipleTouchEnabled=YES;view.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;view.opaque=NO;view.accessibilityIdentifier=@"iiGUI.widget.surface";[parent addSubview:view];[view addGestureRecognizer:[[UIHoverGestureRecognizer alloc] initWithTarget:view action:@selector(hover:)]];[NSNotificationCenter.defaultCenter addObserver:view selector:@selector(resignForBackground:) name:UIApplicationWillResignActiveNotification object:nil];impl_->canvas=std::make_unique<NativeCanvas>((__bridge void*)view,nullptr,Acceleration::prefer_hardware,view->callbacks.renderer,view->callbacks.presentations);auto owner=impl_.get();view->paint=[owner]{owner->dirty=true;if(!owner->paced)owner->draw();};[view becomeFirstResponder];invalidate();
+    fonts();auto parent=(__bridge UIView*)value;if(!parent)throw std::invalid_argument("UIKit surface requires a parent");auto view=[[IIGUIIOSSurface alloc] initWithFrame:parent.bounds];impl_->view=view;view->callbacks=std::move(callbacks);initialize_uikit_text_input(view);view->peers=[NSMutableDictionary new];view->editing=@"";view->hiddenKeyboard=[[UIView alloc] initWithFrame:CGRectZero];view.multipleTouchEnabled=YES;view.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;view.opaque=NO;view.accessibilityIdentifier=@"iiGUI.widget.surface";[parent addSubview:view];[view addGestureRecognizer:[[UIHoverGestureRecognizer alloc] initWithTarget:view action:@selector(hover:)]];[NSNotificationCenter.defaultCenter addObserver:view selector:@selector(resignForBackground:) name:UIApplicationWillResignActiveNotification object:nil];[NSNotificationCenter.defaultCenter addObserver:view selector:@selector(keyboardFrameChanged:) name:UIKeyboardWillChangeFrameNotification object:nil];impl_->canvas=std::make_unique<NativeCanvas>((__bridge void*)view,nullptr,Acceleration::prefer_hardware,view->callbacks.renderer,view->callbacks.presentations);auto owner=impl_.get();view->paint=[owner]{owner->dirty=true;if(!owner->paced)owner->draw();};[view becomeFirstResponder];invalidate();
 }
 NativeWidgetSurface::~NativeWidgetSurface()=default;
 void NativeWidgetSurface::invalidate(){impl_->dirty=true;if(!impl_->paced)[impl_->view setNeedsDisplay];}
@@ -191,6 +204,13 @@ bool NativeWidgetSurface::reduced_motion()const{return UIAccessibilityIsReduceMo
 void NativeWidgetSurface::set_frame_paced(bool v){impl_->paced=v;if(!v)invalidate();}
 void NativeWidgetSurface::flush(){if(impl_->dirty||size()!=impl_->rendered||backing_scale()!=impl_->scale)impl_->draw();}
 Size NativeWidgetSurface::size()const{auto s=impl_->view.bounds.size;return {s.width,s.height};}
+double NativeWidgetSurface::keyboard_bottom_inset()const{
+    auto view=impl_->view;if(!view || !view.window || !view->keyboardFrameValid)return 0;
+    const auto window=[view.window convertRect:view->keyboardScreenFrame fromCoordinateSpace:view.window.screen.coordinateSpace];
+    const auto frame=[view convertRect:window fromView:view.window];const auto bounds=view.bounds;
+    return detail::keyboard_bottom_inset({float(bounds.origin.x),float(bounds.origin.y),float(bounds.size.width),float(bounds.size.height)},
+        {float(frame.origin.x),float(frame.origin.y),float(frame.size.width),float(frame.size.height)});
+}
 double NativeWidgetSurface::backing_scale()const{return impl_->view.window.screen.scale;}
 std::string NativeWidgetSurface::resolve_font_family(std::string_view family)const{return FontDatabase::application()->resolve_family(family);}
 GraphicsInfo NativeWidgetSurface::info(){return impl_->canvas->info();}

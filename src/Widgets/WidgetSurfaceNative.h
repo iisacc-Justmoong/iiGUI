@@ -24,6 +24,7 @@ public:
 #if defined(__APPLE__) && TARGET_OS_IPHONE
     runtime::Task begin_text_input_change(bool) override;
     bool reduced_motion() const override;
+    double keyboard_bottom_inset() const override;
 #endif
     void set_frame_paced(bool) override;
     void flush() override;

@@ -294,7 +294,7 @@
       "document_id": "urn:iisacc:document:758faedc48c4f91a873c359f50eb471456326aab6b6bb4b6665dab60db0281ae",
       "source": "docs/KeyboardFocusAndPressed.md",
       "agent_json": "docs/KeyboardFocusAndPressed.agent.json",
-      "source_sha256": "de960ca3b4c2278c0bbbff30ad14933ac4dfb88b71d25817eb64b002ada8da76",
+      "source_sha256": "72690d121d965717bd034a3f33dee3e9985d86b5315215cedb95fc8cc8456c99",
       "role": "guide"
     },
     {
@@ -490,7 +490,7 @@
       "document_id": "urn:iisacc:document:e59e85c311db04ca6a90364294e741c6b44f641dfd99ae4a1ba760a4a83f2fd2",
       "source": "docs/TextInputProvider.md",
       "agent_json": "docs/TextInputProvider.agent.json",
-      "source_sha256": "3381b9af2eeebd3cda0da4c159a95efcd012617f26b97485ce3d06fc0abe0074",
+      "source_sha256": "016cd8fff292f0fc94ffdc8679b0046fcb3fc666a27b7f12770f7c0cd4557c4f",
       "role": "guide"
     },
     {
@@ -581,7 +581,7 @@
       "document_id": "urn:iisacc:document:96b3945dff6bc786dbb8c929a604b5b8144912ea95e89f74e240fe9be360b0aa",
       "source": "docs/WindowProperties.md",
       "agent_json": "docs/WindowProperties.agent.json",
-      "source_sha256": "8c1dff20a53ee4ba4093d2298f31081caa79b9999c9816263e689422fcdd8a52",
+      "source_sha256": "30e5bc75cf5a2f20451b5200fa530d884f017370ec7e8e9b035483d9956d2559",
       "role": "guide"
     },
     {

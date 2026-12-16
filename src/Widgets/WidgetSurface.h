@@ -31,7 +31,21 @@ struct WidgetSurfaceCallbacks final {
     // Platform samples enter here; kinetic behavior remains in the shared runtime.
     std::function<void(double)> touch_begin,touch_end;
     std::function<void()> touch_cancel;
+    // Platform-reported occlusion changed; the owner must reflow retained
+    // popups on its own thread. The callback does not transfer ownership.
+    std::function<void()> viewport_changed;
 };
+// Text services may query the active editor many times for one keystroke.
+// Prefer the host's focused-editor query and never fall back when it reports
+// no editor. Legacy hosts without that query retain the accessibility scan.
+// The callback owner controls lifetime and thread affinity; exceptions pass
+// through to the platform adapter's existing error boundary.
+[[nodiscard]] inline std::optional<WidgetSnapshot> focused_editor_snapshot(const WidgetSurfaceCallbacks& callbacks) {
+    if (callbacks.focused_editor) return callbacks.focused_editor();
+    if (callbacks.accessibility) for (auto& node : callbacks.accessibility())
+        if (node.visible && node.focused && node.text_input && !node.input_blocked) return node;
+    return {};
+}
 // Implemented by a host adapter. Widget state only retains this interface;
 // it never constructs an operating-system surface itself.
 class WidgetSurface {
@@ -45,6 +59,9 @@ public:
     virtual void set_frame_paced(bool) = 0;
     virtual void flush() = 0;
     virtual Size size() const = 0;
+    // Full-width keyboard occlusion at the bottom of this surface, in logical
+    // points. Platforms without a docked on-screen keyboard report zero.
+    virtual double keyboard_bottom_inset() const { return 0; }
     virtual double backing_scale() const = 0;
     virtual std::string resolve_font_family(std::string_view) const = 0;
     virtual GraphicsInfo info() = 0;

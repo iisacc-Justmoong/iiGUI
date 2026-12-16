@@ -652,6 +652,9 @@ install(FILES src/third_party/utf8proc/LICENSE.md src/third_party/utf8proc/prove
     DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/iiGUI/utf8proc)
 
 if(BUILD_TESTING)
+    add_executable(iiGUIInitialWindowPlacementTests tests/initial_window_placement.cpp)
+    target_compile_features(iiGUIInitialWindowPlacementTests PRIVATE cxx_std_23)
+    add_test(NAME iiGUI.initial_window_placement COMMAND iiGUIInitialWindowPlacementTests)
     add_executable(iiGUIDesktopIndicatorTests tests/desktop_indicator.cpp)
     target_link_libraries(iiGUIDesktopIndicatorTests PRIVATE iiGUI::iiGUI)
     target_compile_features(iiGUIDesktopIndicatorTests PRIVATE cxx_std_23)

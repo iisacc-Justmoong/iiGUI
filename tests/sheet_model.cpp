@@ -1,4 +1,5 @@
 #include <iiGUI/SheetModel.h>
+#include "../src/Widgets/KeyboardOcclusion.h"
 
 #include <cmath>
 #include <limits>
@@ -9,6 +10,18 @@ void require(bool value, const char* message) { if (!value) throw std::runtime_e
 }
 
 int main() {
+    using ii::gui::Rect;
+    using ii::gui::detail::keyboard_bottom_inset;
+    const Rect window{0,0,1024,768};
+    require(keyboard_bottom_inset(window,{0,468,1024,300})==300,
+            "A docked keyboard did not reserve the covered window strip");
+    require(keyboard_bottom_inset(window,{200,468,500,300})==0 &&
+            keyboard_bottom_inset(window,{0,768,1024,300})==0 &&
+            keyboard_bottom_inset(window,{0,200,1024,200})==0,
+            "A floating or hidden keyboard incorrectly removed window space");
+    require(keyboard_bottom_inset(window,{0,-20,1024,900})==768 &&
+            keyboard_bottom_inset(window,{0,0,std::numeric_limits<float>::quiet_NaN(),200})==0,
+            "Keyboard occlusion was not bounded or rejected invalid geometry");
     ii::gui::Sheet sheet;
     auto config = sheet.configuration();
     auto desktop = sheet.layout(1200, 800, 120, 60, false);

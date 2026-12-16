@@ -335,6 +335,9 @@ class BasicNativeInputField final {
             state->scroll_x=scroll->x;state->scroll_y=scroll->y;state->affinity=affinity;state->wrapping_fallback=fallback;state->composition_cursor_hidden=hidden;state->layout_failure.reset();
             if(text_changed){state->press.reset();state->last_click.reset();state->word_drag.reset();}
             if(text_changed)if(auto updated=update_frames(state);!updated)return updated;
+            // The retained paint callback depends on the text model and caret,
+            // neither of which is part of WidgetPaintState's cache key.
+            if(auto repainted=state->root.request_repaint();!repainted)return repainted;
             if(auto published=state->root.notify_text_input_changed(text_changed||committed_changed);!published)return published;
             if(auto revealed=reveal_caret(state);!revealed)return revealed;
             if(state->revision==revision&&text_changed&&state->callbacks.displayed_changed){
@@ -799,6 +802,9 @@ private:
                state_->options.double_click_distance!=previous_options.double_click_distance){
                 state_->dragging=false;state_->press.reset();state_->last_click.reset();state_->word_drag.reset();
             }
+            // Options and externally supplied text can alter the ink even when
+            // its widget geometry and interaction state remain unchanged.
+            if(auto repainted=state_->root.request_repaint();!repainted)return repainted;
             if(auto notified=state_->root.notify_text_input_changed(changed_text);!notified)return notified;
             if(state_->revision==revision&&changed_text&&state_->callbacks.displayed_changed){
                 auto callback=state_->callbacks.displayed_changed;callback(state_->input->text());

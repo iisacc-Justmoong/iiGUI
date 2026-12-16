@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/TextInputProvider.md",
-    "sha256": "3381b9af2eeebd3cda0da4c159a95efcd012617f26b97485ce3d06fc0abe0074",
-    "bytes": 5105,
-    "line_count": 42,
+    "sha256": "016cd8fff292f0fc94ffdc8679b0046fcb3fc666a27b7f12770f7c0cd4557c4f",
+    "bytes": 6796,
+    "line_count": 57,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -151,11 +151,11 @@
       "raw": "\n"
     },
     {
-      "id": "b000019",
       "kind": "paragraph",
       "start_line": 29,
       "end_line": 29,
-      "raw": "기존 공급자 계약은 `tests/text_input_provider.cpp`에서 검증한다.\n"
+      "raw": "UIKit 텍스트 서비스는 입력·선택·조합 상태를 여러 번 조회하므로, 현재 포커스된 편집기 조회가 제공되면 그 결과만 사용한다. 이 조회가 빈 결과여도 전체 접근성 트리를 다시 만들지 않는다. 호환 호스트에 해당 조회가 없는 경우에만 기존 접근성 스냅샷에서 편집기를 찾는다. `iiGUI.uikit_text_input_protocol`은 반복 입력 시 전체 트리 조회가 발생하지 않고, 조합·선택·삭제와 호환 경로가 유지되는지 검사한다. 기기별 입력 체감은 실제 기기에서 별도로 확인해야 한다.\n",
+      "id": "b000019"
     },
     {
       "id": "b000020",
@@ -165,41 +165,153 @@
       "raw": "\n"
     },
     {
-      "kind": "heading",
-      "level": 2,
-      "title": "하드웨어 키의 반복과 숫자패드 정보",
       "id": "b000021",
+      "kind": "paragraph",
       "start_line": 31,
       "end_line": 31,
-      "raw": "## 하드웨어 키의 반복과 숫자패드 정보\n"
+      "raw": "기존 공급자 계약은 `tests/text_input_provider.cpp`에서 검증한다.\n"
     },
     {
-      "kind": "blank",
       "id": "b000022",
+      "kind": "blank",
       "start_line": 32,
       "end_line": 32,
       "raw": "\n"
     },
     {
-      "kind": "paragraph",
+      "kind": "heading",
+      "level": 2,
+      "title": "하드웨어 키의 반복과 숫자패드 정보",
       "id": "b000023",
       "start_line": 33,
-      "end_line": 40,
-      "raw": "`WidgetInput::key_repeat`는 눌린 상태가 이어져 발생한 `key_down`을 표시한다.\n`numeric_keypad`는 호스트가 식별한 숫자패드 키를 표시한다. 두 필드는\n`WidgetInput::key`와 `text`에 별도로 전달되며 앱은 단축키에서 사용할 수 있다.\nCocoa·Win32·Wayland·웹은 호스트가 제공한 반복·키 위치 정보를 사용한다.\nUIKit은 HID 사용 코드별로 현재 눌린 키를 기록하고, 해제·취소·포커스 상실 시\n해당 기록을 지운다. `iiGUI.mobile_input`은 유지·해제·취소의 구분을 검사한다.\nWin32는 상단 숫자열의 논리적 숫자를 키 이벤트에 포함하며, 텍스트는 기존\n문자 입력 이벤트로 편집기에 들어간다.\n"
+      "end_line": 33,
+      "raw": "## 하드웨어 키의 반복과 숫자패드 정보\n"
     },
     {
-      "kind": "blank",
       "id": "b000024",
-      "start_line": 41,
-      "end_line": 41,
+      "kind": "blank",
+      "start_line": 34,
+      "end_line": 34,
       "raw": "\n"
     },
     {
-      "id": "b000025",
       "kind": "paragraph",
-      "start_line": 42,
+      "id": "b000025",
+      "start_line": 35,
       "end_line": 42,
+      "raw": "`WidgetInput::key_repeat`는 눌린 상태가 이어져 발생한 `key_down`을 표시한다.\n`numeric_keypad`는 호스트가 식별한 숫자패드 키를 표시한다. 두 필드는\n`WidgetInput::key`와 `text`에 별도로 전달되며 앱은 단축키에서 사용할 수 있다.\nCocoa·Win32·Wayland·웹은 호스트가 제공한 반복·키 위치 정보를 사용한다.\nUIKit은 HID 사용 코드별로 현재 눌린 키를 기록하고, 해제·취소·포커스 상실 시\n해당 기록을 지운다. `iiGUI.mobile_input`은 유지·해제·취소의 구분을 검사한다.\nWin32는 상단 숫자열의 논리적 숫자를 키 이벤트에 포함하며, 텍스트는 기존\n문자 입력 이벤트로 편집기에 들어간다.\n"
+    },
+    {
+      "id": "b000026",
+      "kind": "blank",
+      "start_line": 43,
+      "end_line": 43,
+      "raw": "\n"
+    },
+    {
+      "id": "b000027",
+      "kind": "paragraph",
+      "start_line": 44,
+      "end_line": 44,
       "raw": "웹 호스트의 편집·조합 입력과 제한은 [웹 텍스트 입력과 조합](WebTextInput.md)을 따른다.\n"
+    },
+    {
+      "id": "b000028",
+      "kind": "blank",
+      "start_line": 45,
+      "end_line": 45,
+      "raw": "\n"
+    },
+    {
+      "id": "b000029",
+      "kind": "blank",
+      "start_line": 46,
+      "end_line": 46,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 47,
+      "end_line": 47,
+      "raw": "LVUI 기본 입력란은 글자·조합·선택·커서 또는 외부 설정이 바뀌면 텍스트 모델에 의존하는 보존 그리기 캐시도 무효화한다. 변경되지 않은 위젯 상태만을 기준으로 이전 글자 그림을 재사용하지 않는다. `iiGUI.input_field_view`는 중첩된 기본 입력란에 UIKit 텍스트 서비스로 연속 입력한 뒤 실제 그리기 결과가 자리표시자에서 새 글자 이미지로 바뀌고 다음 글자와 외부 초기화도 반영되는지 검사한다.\n",
+      "id": "b000030"
+    },
+    {
+      "id": "b000031",
+      "kind": "blank",
+      "start_line": 48,
+      "end_line": 48,
+      "raw": "\n"
+    },
+    {
+      "kind": "thematic_break",
+      "start_line": 49,
+      "end_line": 49,
+      "raw": "---\n",
+      "id": "b000032"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 50,
+      "end_line": 50,
+      "raw": "수정: Codex (GPT-6) · 2026-12-15 18:42 KST · UIKit 텍스트 조회 범위와 검증 경계 기록\n",
+      "id": "b000033"
+    },
+    {
+      "id": "b000034",
+      "kind": "blank",
+      "start_line": 51,
+      "end_line": 51,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 52,
+      "end_line": 52,
+      "raw": "수정: Codex (GPT-6) · 2026-12-15 19:00 KST · 입력란 그리기 캐시와 UIKit 입력 회귀 범위 기록\n",
+      "id": "b000035"
+    },
+    {
+      "id": "b000036",
+      "kind": "blank",
+      "start_line": 53,
+      "end_line": 53,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 54,
+      "end_line": 54,
+      "raw": "## 작성·변경 기록\n",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "id": "b000037"
+    },
+    {
+      "id": "b000038",
+      "kind": "blank",
+      "start_line": 55,
+      "end_line": 55,
+      "raw": "\n"
+    },
+    {
+      "kind": "list",
+      "start_line": 56,
+      "end_line": 57,
+      "raw": "- 변경: Codex | 2026-12-15T18:42:10+09:00 | UIKit 반복 입력에서 포커스 편집기만 조회하고 기존 호환 경로를 유지한다.\n- 변경: Codex | 2026-12-15T19:00:00+09:00 | UIKit 입력 및 외부 설정 변경 시 입력란의 보존 그리기 캐시를 갱신한다.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-15T18:42:10+09:00 | UIKit 반복 입력에서 포커스 편집기만 조회하고 기존 호환 경로를 유지한다.",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-15T19:00:00+09:00 | UIKit 입력 및 외부 설정 변경 시 입력란의 보존 그리기 캐시를 갱신한다.",
+          "checked": null
+        }
+      ],
+      "id": "b000039"
     }
   ],
   "outline": [
@@ -212,12 +324,20 @@
       "start_line": 1
     },
     {
-      "block_id": "b000021",
+      "block_id": "b000023",
       "parent_id": "b000001",
       "level": 2,
       "title": "하드웨어 키의 반복과 숫자패드 정보",
       "anchor": "하드웨어-키의-반복과-숫자패드-정보",
-      "start_line": 31
+      "start_line": 33
+    },
+    {
+      "block_id": "b000037",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "anchor": "작성변경-기록",
+      "start_line": 54
     }
   ],
   "indexes": {
@@ -249,22 +369,43 @@
         "text": "Cocoa 가상 접근성 peer에는 텍스트 영역 역할·길이·선택·제한된 범위 읽기가 추가된다. 이는 완전한 접근성 편집 프로토콜이나 Windows UIA/Linux AT-SPI 구현 완료를 의미하지 않는다. Linux의 현재 XIM 조합 창 경로는 유지하며 inline preedit callback, 전체 bidi caret affinity와 모든 플랫폼 IME 교정은 최종 실행 단계의 확인 대상이다.",
         "basis": "lexical_match",
         "context": "paragraph"
+      },
+      {
+        "block_id": "b000019",
+        "line": 29,
+        "text": "UIKit 텍스트 서비스는 입력·선택·조합 상태를 여러 번 조회하므로, 현재 포커스된 편집기 조회가 제공되면 그 결과만 사용한다. 이 조회가 빈 결과여도 전체 접근성 트리를 다시 만들지 않는다. 호환 호스트에 해당 조회가 없는 경우에만 기존 접근성 스냅샷에서 편집기를 찾는다. `iiGUI.uikit_text_input_protocol`은 반복 입력 시 전체 트리 조회가 발생하지 않고, 조합·선택·삭제와 호환 경로가 유지되는지 검사한다. 기기별 입력 체감은 실제 기기에서 별도로 확인해야 한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000021",
+        "line": 31,
+        "text": "기존 공급자 계약은 `tests/text_input_provider.cpp`에서 검증한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000030",
+        "line": 47,
+        "text": "LVUI 기본 입력란은 글자·조합·선택·커서 또는 외부 설정이 바뀌면 텍스트 모델에 의존하는 보존 그리기 캐시도 무효화한다. 변경되지 않은 위젯 상태만을 기준으로 이전 글자 그림을 재사용하지 않는다. `iiGUI.input_field_view`는 중첩된 기본 입력란에 UIKit 텍스트 서비스로 연속 입력한 뒤 실제 그리기 결과가 자리표시자에서 새 글자 이미지로 바뀌고 다음 글자와 외부 초기화도 반영되는지 검사한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
       }
     ],
     "commands": [],
     "links": [
       {
-        "block_id": "b000025",
+        "block_id": "b000027",
         "label": "웹 텍스트 입력과 조합",
         "target": "WebTextInput.md",
         "kind": "relative",
-        "line": 42
+        "line": 44
       }
     ],
     "tables": []
   },
   "provenance": {
-    "generator": "codex-lossless-update",
+    "generator": "codex-document-projection",
     "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true

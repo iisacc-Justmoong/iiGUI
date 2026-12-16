@@ -1,5 +1,6 @@
 #include "../src/Platform/UIKitTextInputProtocol.h"
 #include "../src/Widgets/WidgetState.h"
+#include "../src/Widgets/WidgetSurface.h"
 #include <array>
 #include <limits>
 #include <memory>
@@ -14,16 +15,35 @@ template<class T>T take(core::Result<T> value){if(!value)throw std::runtime_erro
 void good(core::Result<void> value){if(!value)throw std::runtime_error(value.error().message);}
 struct Host final {
     std::shared_ptr<WidgetState> tree=std::make_shared<WidgetState>([](runtime::Task task){task();});
-    std::optional<WidgetSnapshot> focus(){
-        auto nodes=tree->accessibility_snapshots();if(!nodes)return {};
-        for(const auto& node:*nodes)if(node.focused&&node.text_input&&node.visible&&node.enabled&&!node.input_blocked)return node;
-        return {};
+    WidgetSurfaceCallbacks callbacks;
+    unsigned focused_queries=0,tree_queries=0;
+    Host(){
+        callbacks.focused_editor=[this]()->std::optional<WidgetSnapshot>{
+            ++focused_queries;auto result=tree->focused_text_editor();return result?std::move(*result):std::nullopt;
+        };
+        callbacks.accessibility=[this]{
+            ++tree_queries;auto result=tree->accessibility_snapshots();return result?std::move(*result):std::vector<WidgetSnapshot>{};
+        };
     }
+    std::optional<WidgetSnapshot> focus(){return focused_editor_snapshot(callbacks);}
     core::Result<TextContent> read(std::string_view id,TextRange range){auto w=tree->find(id);if(!w)return std::unexpected(w.error());return w->text_content(range);}
     core::Result<TextInputGeometry> geometry(std::string_view id,TextRange range){auto w=tree->find(id);if(!w)return std::unexpected(w.error());return w->text_geometry(range);}
     core::Result<std::size_t> position(std::string_view id,double x,double y){auto w=tree->find(id);if(!w)return std::unexpected(w.error());return w->text_position(x,y);}
     core::Result<void> send(WidgetInput event){return tree->input(event);}
 };
+void focused_editor_input_cost(){
+    Host host;auto field=take(host.tree->input_field({},"field",{.text=""},{},{}));
+    (void)take(host.tree->drawing_snapshot({200,40}));good(field.focus());
+    UIKitTextInputProtocol input;const auto generation=take(input.state(host)).generation;
+    for(unsigned i=0;i<40;++i)good(input.insert(host,generation,"a"));
+    check(take(field.snapshot()).text==std::string(40,'a'),"UIKit repeated input lost characters");
+    check(host.focused_queries>40&&host.tree_queries==0,"UIKit input scanned the full accessibility tree");
+    host.callbacks.focused_editor=[]()->std::optional<WidgetSnapshot>{return {};};
+    check(!host.focus()&&host.tree_queries==0,"An empty focused-editor result traversed the full tree");
+    host.callbacks.focused_editor={};
+    check(host.focus().has_value()&&host.tree_queries==1,"A legacy UIKit host lost its accessibility fallback");
+    host.tree->close();
+}
 void composition(){
     Host host;auto field=take(host.tree->input_field({},"field",{.text="A😀Z"},{},{}));
     (void)take(host.tree->drawing_snapshot({200,40}));good(field.focus());
@@ -277,4 +297,4 @@ void field_traits_publication(){
     tree->close();
 }
 }
-int main(){composition();selection_outside_composition();selection_outside_composition_invalid();replacement_during_composition();replacement_composition_matrix();focus_and_versions();graphemes();deletion();provider_geometry();external_change_scope();builtin_external_change();focus_publication();field_traits_publication();}
+int main(){focused_editor_input_cost();composition();selection_outside_composition();selection_outside_composition_invalid();replacement_during_composition();replacement_composition_matrix();focus_and_versions();graphemes();deletion();provider_geometry();external_change_scope();builtin_external_change();focus_publication();field_traits_publication();}
