@@ -68,6 +68,8 @@
 #include <iiGUI/NativePageRouterView.h>
 #include <iiGUI/SliderModel.h>
 #include <iiGUI/NativeSliderView.h>
+#include <iiGUI/ColorRangeModel.h>
+#include <iiGUI/NativeColorRangeView.h>
 #include <iiGUI/NativeSearchFieldView.h>
 #include <iiGUI/NativeTableCellItemView.h>
 #include <iiGUI/TableCellItemModel.h>

@@ -89,3 +89,30 @@ input/presentation adapter currently supports macOS; Windows/Linux mounting stil
 returns unsupported. Full IME replacement ranges, pointer text selection, clipboard
 and advanced input contracts remain incomplete. Self-rendering does not imply
 those remaining behaviors have already been implemented.
+
+## 색상 범위 위젯
+
+`NativeColorRange`는 하나의 색상 띠에서 원형 색조 범위의 안쪽 시작·끝과 바깥
+페더 시작·끝을 조작하는 자체 렌더링 위젯이다. 중심은 0 이상 360 미만의 각도이며
+네 경계는 중심에 대한 -180~180도의 순서 있는 오프셋이다. 트랙을 끌면 네 경계를
+함께 이동하고 0°와 360° 사이를 이어서 순환한다. 경계는 이웃을 넘어가지 않는다.
+입력 영역이 겹치면 가장 가까운 경계를 선택하고 정확히 겹친 경계는 끌기 방향에
+따라 분리한다. 이후 키보드 초점도 실제로 조작한 경계를 따른다.
+
+호출자는 불변 `RasterImage` 스펙트럼과 색상·기하 설정, 사용자 변경 콜백을
+제공한다. iiGUI는 그리기·포인터 캡처·키보드 입력·초점·접근성 슬라이더와
+위젯 세대의 수명을 소유한다. 중앙과 네 경계는 독립 접근성 값으로 제공하며
+방향 키는 1도씩 이동한다. 프로그램 설정은 사용자 콜백을 발생시키지 않고 잘못된
+설정은 이전 상태를 보존한다. 비활성 또는 퇴역한 위젯은 입력을 거부한다.
+선택 범위와 페더의 별도 음영은 아직 그리지 않는다.
+
+macOS의 헤드리스 모델·위젯 검사에서 원형 경계, 겹친 손잡이, 포인터와 키보드,
+접근성 값 변경, 비활성화 및 퇴역을 검사하였다. 실제 운영체제 스크린 리더,
+GPU 픽셀과 다른 운영체제에서의 화면 표시는 검사하지 않았다.
+
+---
+수정: Codex (GPT-6) · 2026-12-20 20:04 KST · 색상 범위 위젯의 입력·접근성·수명 계약과 검증 범위를 추가한다.
+
+## 작성·변경 기록
+
+- 변경: Codex | 2026-12-20T20:04:01+09:00 | 원형 색조 범위의 네 경계 조작과 헤드리스 검증을 기록한다.

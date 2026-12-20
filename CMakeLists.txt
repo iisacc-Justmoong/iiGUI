@@ -491,6 +491,8 @@ install(FILES
     src/Widgets/NativePageRouterView.h
     src/Widgets/SliderModel.h
     src/Widgets/NativeSliderView.h
+    src/Widgets/ColorRangeModel.h
+    src/Widgets/NativeColorRangeView.h
     src/Widgets/NativeSearchFieldView.h
     src/Widgets/NativeTableCellItemView.h
     src/Widgets/TableCellItemModel.h
@@ -932,6 +934,12 @@ if(BUILD_TESTING)
     add_executable(iiGUISliderModelTests tests/slider_model.cpp)
     target_link_libraries(iiGUISliderModelTests PRIVATE iiGUI::iiGUI)
     add_test(NAME iiGUI.slider_model COMMAND iiGUISliderModelTests)
+    add_executable(iiGUIColorRangeModelTests tests/color_range_model.cpp)
+    target_link_libraries(iiGUIColorRangeModelTests PRIVATE iiGUI::iiGUI)
+    add_test(NAME iiGUI.color_range_model COMMAND iiGUIColorRangeModelTests)
+    add_executable(iiGUIColorRangeViewTests tests/color_range_view.cpp)
+    target_link_libraries(iiGUIColorRangeViewTests PRIVATE iiGUI::iiGUI)
+    add_test(NAME iiGUI.color_range_view COMMAND iiGUIColorRangeViewTests)
     add_executable(iiGUITextEditorViewTests tests/text_editor_view.cpp)
     target_link_libraries(iiGUITextEditorViewTests PRIVATE iiGUI::iiGUI)
     add_test(NAME iiGUI.text_editor_view COMMAND iiGUITextEditorViewTests)

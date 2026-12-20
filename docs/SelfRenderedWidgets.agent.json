@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/SelfRenderedWidgets.md",
-    "sha256": "ce4e90d9bebe40e309d489c74e044395d4456a09c4463646ce39ac7a38d91ed4",
-    "bytes": 6741,
-    "line_count": 91,
+    "sha256": "3ea28bee07afe0acf86f846aabcc49758436cd4981f7806b4941391ac403aab2",
+    "bytes": 8592,
+    "line_count": 118,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -128,6 +128,122 @@
       "start_line": 86,
       "end_line": 91,
       "raw": "This supersedes the previous claim that native OS controls are the widget backend.\nFull LVRS parity remains in progress in `LVRS/catalog/native/parity.json`. The OS\ninput/presentation adapter currently supports macOS; Windows/Linux mounting still\nreturns unsupported. Full IME replacement ranges, pointer text selection, clipboard\nand advanced input contracts remain incomplete. Self-rendering does not imply\nthose remaining behaviors have already been implemented.\n"
+    },
+    {
+      "id": "b000016",
+      "kind": "blank",
+      "start_line": 92,
+      "end_line": 92,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 93,
+      "end_line": 93,
+      "raw": "## 색상 범위 위젯\n",
+      "level": 2,
+      "title": "색상 범위 위젯",
+      "id": "b000017"
+    },
+    {
+      "id": "b000018",
+      "kind": "blank",
+      "start_line": 94,
+      "end_line": 94,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 95,
+      "end_line": 100,
+      "raw": "`NativeColorRange`는 하나의 색상 띠에서 원형 색조 범위의 안쪽 시작·끝과 바깥\n페더 시작·끝을 조작하는 자체 렌더링 위젯이다. 중심은 0 이상 360 미만의 각도이며\n네 경계는 중심에 대한 -180~180도의 순서 있는 오프셋이다. 트랙을 끌면 네 경계를\n함께 이동하고 0°와 360° 사이를 이어서 순환한다. 경계는 이웃을 넘어가지 않는다.\n입력 영역이 겹치면 가장 가까운 경계를 선택하고 정확히 겹친 경계는 끌기 방향에\n따라 분리한다. 이후 키보드 초점도 실제로 조작한 경계를 따른다.\n",
+      "id": "b000019"
+    },
+    {
+      "id": "b000020",
+      "kind": "blank",
+      "start_line": 101,
+      "end_line": 101,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 102,
+      "end_line": 107,
+      "raw": "호출자는 불변 `RasterImage` 스펙트럼과 색상·기하 설정, 사용자 변경 콜백을\n제공한다. iiGUI는 그리기·포인터 캡처·키보드 입력·초점·접근성 슬라이더와\n위젯 세대의 수명을 소유한다. 중앙과 네 경계는 독립 접근성 값으로 제공하며\n방향 키는 1도씩 이동한다. 프로그램 설정은 사용자 콜백을 발생시키지 않고 잘못된\n설정은 이전 상태를 보존한다. 비활성 또는 퇴역한 위젯은 입력을 거부한다.\n선택 범위와 페더의 별도 음영은 아직 그리지 않는다.\n",
+      "id": "b000021"
+    },
+    {
+      "id": "b000022",
+      "kind": "blank",
+      "start_line": 108,
+      "end_line": 108,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 109,
+      "end_line": 111,
+      "raw": "macOS의 헤드리스 모델·위젯 검사에서 원형 경계, 겹친 손잡이, 포인터와 키보드,\n접근성 값 변경, 비활성화 및 퇴역을 검사하였다. 실제 운영체제 스크린 리더,\nGPU 픽셀과 다른 운영체제에서의 화면 표시는 검사하지 않았다.\n",
+      "id": "b000023"
+    },
+    {
+      "id": "b000024",
+      "kind": "blank",
+      "start_line": 112,
+      "end_line": 112,
+      "raw": "\n"
+    },
+    {
+      "kind": "thematic_break",
+      "start_line": 113,
+      "end_line": 113,
+      "raw": "---\n",
+      "id": "b000025"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 114,
+      "end_line": 114,
+      "raw": "수정: Codex (GPT-6) · 2026-12-20 20:04 KST · 색상 범위 위젯의 입력·접근성·수명 계약과 검증 범위를 추가한다.\n",
+      "id": "b000026"
+    },
+    {
+      "id": "b000027",
+      "kind": "blank",
+      "start_line": 115,
+      "end_line": 115,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 116,
+      "end_line": 116,
+      "raw": "## 작성·변경 기록\n",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "id": "b000028"
+    },
+    {
+      "id": "b000029",
+      "kind": "blank",
+      "start_line": 117,
+      "end_line": 117,
+      "raw": "\n"
+    },
+    {
+      "kind": "list",
+      "start_line": 118,
+      "end_line": 118,
+      "raw": "- 변경: Codex | 2026-12-20T20:04:01+09:00 | 원형 색조 범위의 네 경계 조작과 헤드리스 검증을 기록한다.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-20T20:04:01+09:00 | 원형 색조 범위의 네 경계 조작과 헤드리스 검증을 기록한다.",
+          "checked": null
+        }
+      ],
+      "id": "b000030"
     }
   ],
   "outline": [
@@ -138,14 +254,51 @@
       "title": "Self-rendered C++ widgets",
       "anchor": "self-rendered-c-widgets",
       "start_line": 1
+    },
+    {
+      "block_id": "b000017",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "색상 범위 위젯",
+      "anchor": "색상-범위-위젯",
+      "start_line": 93
+    },
+    {
+      "block_id": "b000028",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "anchor": "작성변경-기록",
+      "start_line": 116
     }
   ],
   "indexes": {
     "directive_candidates": [
       {
         "block_id": "b000011",
+        "line": 31,
+        "text": "and focus-only Left/Right/Home/End navigation; activation changes selection.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000011",
         "line": 66,
         "text": "panel-only hover/background changes do not reshape text, rasterize icons or upload",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000013",
+        "line": 81,
+        "text": "values. Some OS accessibility clients still report read-only virtual peers as",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000021",
+        "line": 106,
+        "text": "설정은 이전 상태를 보존한다. 비활성 또는 퇴역한 위젯은 입력을 거부한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       }
@@ -205,7 +358,7 @@
     "tables": []
   },
   "provenance": {
-    "generator": "workspace-docs",
+    "generator": "codex-document-projection",
     "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true
