@@ -40,4 +40,41 @@ struct DispatchState final {
         for(const auto& token:retired)(void)token.cancel();
     }
 };
+
+// Reserve delivery before publishing a child. The native close callback can
+// then wake its existing slot even when input has filled the parent's loop.
+// All calls except cancellation are serialized by the host owner thread.
+inline core::Result<void> reserve_child_close(const std::shared_ptr<DispatchState>& parent,
+                                              runtime::Task& closed) {
+    if (!closed) return {};
+    if (!parent->accepting.load()) return core::fail(core::ErrorCode::closed,"Parent host retired");
+    // Before the wake, discarding the wrapper rolls back an unshown window.
+    // After the wake, the parent owns cancellation until delivery starts.
+    struct Lease final {
+        runtime::TaskToken token;
+        bool signaled=false;
+        ~Lease() { if (!signaled) (void)token.cancel(); }
+    };
+    try {
+        auto lease=std::make_shared<Lease>();
+        auto token=std::make_shared<runtime::TaskToken>();
+        auto sender=parent->loop.sender();
+        auto delivery=sender.on_signal([weak=std::weak_ptr(parent),token,callback=closed]() mutable {
+            (void)token->cancel(); // Retire this reusable signal after its first invocation.
+            if (auto owner=weak.lock(); owner && owner->accepting.load())
+                (void)owner->tasks.run(std::move(callback));
+        });
+        if (!delivery)
+            return core::fail(delivery.error==runtime::SubmitError::full ? core::ErrorCode::full :
+                              core::ErrorCode::closed,"Cannot reserve secondary window close notification");
+        *token=lease->token=delivery.token;
+        if (!parent->track(delivery)) return core::fail(core::ErrorCode::closed,"Parent host retired");
+        closed=[lease,sender] {
+            if (!lease->signaled) lease->signaled=sender.signal(lease->token,runtime::Clock::now());
+        };
+        return {};
+    } catch (...) {
+        return core::fail(core::ErrorCode::failed,"Cannot prepare secondary window notification",std::current_exception());
+    }
+}
 } // namespace ii::gui::detail

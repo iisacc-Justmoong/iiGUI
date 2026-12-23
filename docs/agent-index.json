@@ -224,7 +224,7 @@
       "document_id": "urn:iisacc:document:228490d61d89dc03bf37bd4b772f46ea78cbb883cef259c451b732cc16836cee",
       "source": "docs/FrameworkBoundary.md",
       "agent_json": "docs/FrameworkBoundary.agent.json",
-      "source_sha256": "cf2c8b4920924643d32266e99c124d848d1fc0a9e87246fa932b17a0a8f62cf8",
+      "source_sha256": "af36017fe47df5419cd55d6fd9444682f04d637eb69702fa01cc036d52b6c491",
       "role": "guide"
     },
     {
@@ -245,7 +245,7 @@
       "document_id": "urn:iisacc:document:37275a1645233afa8a5a76154c80a812a2ec55ce4d5476bf6aaec9c7f745ddb2",
       "source": "docs/HostPlatforms.md",
       "agent_json": "docs/HostPlatforms.agent.json",
-      "source_sha256": "34090960a571b6afd02e13be261e2204ecfc25b4783a24e038c32267ea9a32a5",
+      "source_sha256": "800410479067ddf7b5be483d85abca0c05d6d94ffc9a2c0e39567ad356a3a959",
       "role": "guide"
     },
     {
@@ -684,7 +684,7 @@
     "source_authority": "markdown"
   },
   "provenance": {
-    "generator": "codex-document-projection",
+    "generator": "workspace-docs",
     "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true

@@ -171,20 +171,7 @@ struct Host::Impl {
         state.closed = true;presentations->close();
         phase = Phase::closed;
         if (parent) {
-            auto endpoint = parent->dispatch;
-            try {
-                detail::defer_host_closed(std::move(callbacks.closed), [endpoint, owner = parent](auto callback) {
-                    if (!endpoint->accepting.load()) return;
-                    auto sender = endpoint->loop.sender();
-                    if (!endpoint->track(endpoint->tasks.post(sender, std::move(callback)))) {
-                        owner->remember_failure("Cannot deliver secondary window close");
-                        endpoint->loop.request_stop();
-                    }
-                });
-            } catch (...) {
-                parent->remember_failure("Cannot defer secondary window close", std::current_exception());
-                endpoint->loop.request_stop();
-            }
+            if(auto notify=std::move(callbacks.closed))notify(); // Reserved parent task.
             return;
         }
         guard([&] { if (callbacks.closed) callbacks.closed(); });
@@ -777,6 +764,7 @@ core::Result<void> Host::show(Host& parent,HostCallbacks callbacks){
     if(auto ready=parent.impl_->ready();!ready)return ready;
     if(impl_->options.event_loop&&impl_->options.event_loop!=&parent.impl_->dispatch->loop)return core::fail(core::ErrorCode::invalid_argument,"Secondary windows must share their parent's EventLoop");
     if(impl_->options.frame_loop)return core::fail(core::ErrorCode::invalid_argument,"A secondary window manages its own display cadence");
+    if(auto reserved=detail::reserve_child_close(parent.impl_->dispatch,callbacks.closed);!reserved)return reserved;
     try{impl_->parent=parent.impl_.get();impl_->options.event_loop=&parent.impl_->dispatch->loop;impl_->dispatch=std::make_shared<detail::DispatchState>(impl_->options.task_capacity,impl_->options.event_loop);impl_->callbacks=std::move(callbacks);impl_->accessibility=parent.impl_->primary_host()->accessibility;parent.impl_->children.push_back(impl_.get());impl_->open_native();
         if(impl_->accessibility)impl_->accessible_window=impl_->accessibility->open(impl_->state.title,impl_->state.size,impl_->accessibility_origin());parent.impl_->ensure_cadence();return {};}catch(...){impl_->cleanup();return core::fail(core::ErrorCode::failed,"Cannot open a native secondary window",std::current_exception());}
 }

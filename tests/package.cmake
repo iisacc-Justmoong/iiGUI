@@ -79,6 +79,27 @@ file(STRINGS "${_build}/compile_commands.json" _commands)
 if(_commands MATCHES "${SOURCE}/include" OR _commands MATCHES "${SOURCE}/src")
     message(FATAL_ERROR "Installed consumer accessed iiGUI source-tree headers")
 endif()
+# A stale cached Painter package must not override the bundled dependency.
+set(_foreign_painter "${_root}/foreign-painter")
+file(MAKE_DIRECTORY "${_foreign_painter}")
+file(WRITE "${_foreign_painter}/iiGUIPainterConfig.cmake" "message(FATAL_ERROR \"Foreign Painter was selected\")\n")
+execute_process(COMMAND ${_clean_env} "${CMAKE_COMMAND}" -S "${_root}/source" -B "${_build}/painter-check" -G Ninja
+    ${_toolchain_args} ${_vulkan_args} "-DCMAKE_PREFIX_PATH=${_relocated}"
+    "-DiiGUIPainter_DIR=${_foreign_painter}"
+    RESULT_VARIABLE _result OUTPUT_VARIABLE _output ERROR_VARIABLE _error)
+if(NOT _result EQUAL 0)
+    message(FATAL_ERROR "Bundled Painter selection failed: ${_output}\n${_error}")
+endif()
+# Verify same-version header drift in a disposable copy, never the installed SDK.
+set(_overlay "${_root}/alternate-core")
+file(COPY "${_relocated}/include/iiSDKCore/Runtime/Execution.h" DESTINATION "${_overlay}/iiSDKCore/Runtime")
+file(APPEND "${_overlay}/iiSDKCore/Runtime/Execution.h" "\n// Alternate execution contract\n")
+execute_process(COMMAND ${_clean_env} "${CMAKE_COMMAND}" -S "${_root}/source" -B "${_build}/abi-check" -G Ninja
+    ${_toolchain_args} ${_vulkan_args} "-DCMAKE_PREFIX_PATH=${_relocated}" "-DTEST_CORE_OVERLAY=${_overlay}"
+    RESULT_VARIABLE _result OUTPUT_VARIABLE _output ERROR_VARIABLE _error)
+if(_result EQUAL 0 OR NOT _error MATCHES "Runtime/Execution.h differs")
+    message(FATAL_ERROR "Expected Core ABI mismatch: ${_output}\n${_error}")
+endif()
 if(SKIP_EXECUTION)
     message(STATUS "Installed C++23 consumer COMPILED using relocated packages: ${_relocated}; execution explicitly NOT RUN")
 else()

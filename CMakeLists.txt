@@ -122,6 +122,8 @@ if(EMSCRIPTEN AND BUILD_SHARED_LIBS)
 endif()
 option(IIGUI_SANITIZE "Enable address/undefined behavior sanitizers" OFF)
 find_package(iiSDKCore 0.16 CONFIG REQUIRED COMPONENTS Runtime)
+include(cmake/iiGUICoreAbi.cmake)
+iigui_core_execution_signature(_iigui_core_signature)
 if(EMSCRIPTEN)
     get_target_property(_iigui_core_options iiSDKCore::iiSDKCore INTERFACE_COMPILE_OPTIONS)
     set(_iigui_web_threads FALSE)
@@ -646,7 +648,7 @@ configure_package_config_file(cmake/iiGUIConfig.cmake.in
     "${CMAKE_CURRENT_BINARY_DIR}/iiGUIConfig.cmake" INSTALL_DESTINATION "${_package}")
 write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/iiGUIConfigVersion.cmake"
     VERSION ${PROJECT_VERSION} COMPATIBILITY SameMajorVersion)
-install(FILES "${CMAKE_CURRENT_BINARY_DIR}/iiGUIConfig.cmake"
+install(FILES cmake/iiGUICoreAbi.cmake "${CMAKE_CURRENT_BINARY_DIR}/iiGUIConfig.cmake"
     "${CMAKE_CURRENT_BINARY_DIR}/iiGUIConfigVersion.cmake" DESTINATION "${_package}")
 install(FILES README.md DESTINATION ${CMAKE_INSTALL_DATADIR}/iiGUI)
 install(DIRECTORY docs/ DESTINATION ${CMAKE_INSTALL_DATADIR}/iiGUI/docs)

@@ -47,11 +47,16 @@ class BasicNativeDropdownButton final {
     using IconCache=typename Policy::IconCache;using NativeDropdownCallbacks=typename Policy::Callbacks;
     using ButtonMethodRegistry=typename Policy::MethodRegistry;using ButtonMethod=typename Policy::Method;
     using ButtonEvent=typename Policy::Event;using BorderlessTonePort=typename Policy::TonePort;
-    struct Prepared final {DropdownButtonModel view;std::shared_ptr<const ii::gui::RasterImage> icon;};
+    // A prepared snapshot owns immutable assets for exactly the published
+    // configuration. Policies may supply design-system defaults without
+    // introducing an iiGUI dependency on a particular asset catalog.
+    struct Prepared final {DropdownButtonModel view;std::shared_ptr<const ii::gui::RasterImage> icon,indicator;};
     using Snapshot=std::shared_ptr<const Prepared>;
     struct State final {
         DropdownInput authored;
         std::shared_ptr<IconCache> icons=std::make_shared<IconCache>();
+        std::shared_ptr<IconCache> default_icons=std::make_shared<IconCache>();
+        std::shared_ptr<IconCache> indicators=std::make_shared<IconCache>();
         Snapshot prepared;
         std::optional<ButtonTone> forced_tone;
         ii::gui::Widget root;
@@ -63,7 +68,8 @@ class BasicNativeDropdownButton final {
     };
     std::shared_ptr<State> state_;
     explicit BasicNativeDropdownButton(std::shared_ptr<State> state):state_(std::move(state)){}
-    [[nodiscard]] static ii::core::Result<Snapshot> prepare(const DropdownInput& input,std::optional<ButtonTone> force,IconCache& icons){
+    [[nodiscard]] static ii::core::Result<Snapshot> prepare(const DropdownInput& input,std::optional<ButtonTone> force,
+            IconCache& icons,IconCache& default_icons,IconCache& indicators){
         if(!Policy::valid_input(input))
             return ii::core::fail(ii::core::ErrorCode::invalid_argument,"Invalid Dropdown icon inputs");
         if(!DropdownButtonModel::validate(input.configuration))return ii::core::fail(ii::core::ErrorCode::invalid_argument,"Invalid Dropdown configuration");
@@ -74,6 +80,16 @@ class BasicNativeDropdownButton final {
         if(!input.icon_name.empty()){
             auto icon=icons.resolve(input.icon_name,input.icon_source,input.configuration.icon_size);
             if(!icon)return std::unexpected(icon.error());next->icon=std::move(*icon);
+        }
+        if constexpr(requires{Policy::default_icon(default_icons,input.configuration.icon_size);}){
+            if(input.configuration.icon_mode&&!next->icon){
+                auto icon=Policy::default_icon(default_icons,input.configuration.icon_size);
+                if(!icon)return std::unexpected(icon.error());next->icon=std::move(*icon);
+            }
+        }
+        if constexpr(requires{Policy::disclosure_icon(indicators,input.configuration.indicator_size);}){
+            auto icon=Policy::disclosure_icon(indicators,input.configuration.indicator_size);
+            if(!icon)return std::unexpected(icon.error());next->indicator=std::move(*icon);
         }
         return Snapshot(std::move(next));
     }
@@ -105,8 +121,15 @@ class BasicNativeDropdownButton final {
             const auto rect=[](ButtonRect r){return ii::gui::Rect{float(r.x),float(r.y),float(r.width),float(r.height)};};
             if(geometry->surface.width>0&&geometry->surface.height>0){
                 if(visual.background.alpha>0){const auto ink=linear(visual.background);result->panels.push_back({rect(geometry->surface),ink,ink,float(geometry->radius)});}
-                if(visual.focused){const auto ink=linear(visual.focus);const auto stroke=float((std::min)({1.5,input.size.width/2,input.size.height/2}));
-                    if(stroke>0)result->panels.push_back({rect(geometry->surface),ink,ink,float(geometry->radius),stroke});}
+                if(visual.focused){const auto ink=linear(visual.focus);
+                    // The focus outline is outside the hit target, like the
+                    // common button; parent clipping still applies.
+                    const auto x=(std::min)(3.,(std::max)(0.,(8192.-geometry->surface.width)/2));
+                    const auto y=(std::min)(3.,(std::max)(0.,(8192.-geometry->surface.height)/2));
+                    const ButtonRect focus{-x,-y,geometry->surface.width+2*x,geometry->surface.height+2*y};
+                    const auto stroke=float((std::min)({1.5,focus.width/2,focus.height/2}));
+                    const auto radius=float((std::min)({geometry->radius+(std::min)(x,y),focus.width/2,focus.height/2}));
+                    if(stroke>0)result->panels.push_back({rect(focus),ink,ink,radius,stroke});}
             }
             const ii::gui::Rect clip{0,0,float(input.size.width),float(input.size.height)};
             if(geometry->label.width>0&&geometry->label.height>0&&!c.text.empty())
@@ -126,12 +149,22 @@ class BasicNativeDropdownButton final {
                 }
             }
             if(geometry->indicator.width>0&&geometry->indicator.height>0){
-                ii::gui::TextRun glyph{rect(geometry->indicator),"⌄",linear(visual.text),float((std::min)(13.,geometry->indicator.height)),
-                    400,ii::gui::TextAlignment::center,input.font_family};
-                auto metrics=ii::gui::measure_text_layout(glyph);if(!metrics)return std::unexpected(metrics.error());
-                glyph.bounds.y+=float((std::max)(0.,(geometry->indicator.height-metrics->height)/2));
-                glyph.bounds.height=float((std::min)(geometry->indicator.height,metrics->height));glyph.clip=clip;
-                if(glyph.bounds.height>0)result->texts.push_back(std::move(glyph));
+                if(snapshot->indicator){
+                    std::optional<ii::gui::Color> tint;
+                    if constexpr(requires{Policy::disclosure_tint(c,visual);}){
+                        if(const auto color=Policy::disclosure_tint(c,visual))tint=linear(*color);
+                    }
+                    result->images.push_back({.bounds=rect(geometry->indicator),.image=snapshot->indicator,.tint=tint});
+                }else{
+                    // Standalone policies without an injected asset keep the
+                    // existing text fallback and do not depend on LVUI.
+                    ii::gui::TextRun glyph{rect(geometry->indicator),"⌄",linear(visual.text),float((std::min)(13.,geometry->indicator.height)),
+                        400,ii::gui::TextAlignment::center,input.font_family};
+                    auto metrics=ii::gui::measure_text_layout(glyph);if(!metrics)return std::unexpected(metrics.error());
+                    glyph.bounds.y+=float((std::max)(0.,(geometry->indicator.height-metrics->height)/2));
+                    glyph.bounds.height=float((std::min)(geometry->indicator.height,metrics->height));glyph.clip=clip;
+                    if(glyph.bounds.height>0)result->texts.push_back(std::move(glyph));
+                }
             }
             return std::shared_ptr<const ii::gui::WidgetDrawing>(std::move(result));
         }catch(...){return ii::core::fail(ii::core::ErrorCode::failed,"Dropdown paint failed",std::current_exception());}
@@ -148,9 +181,10 @@ class BasicNativeDropdownButton final {
             if(state->revision==(std::numeric_limits<std::uint64_t>::max)())return ii::core::fail(ii::core::ErrorCode::out_of_range,"Dropdown revision exhausted");
             if(!state->icons||(!input.icon_name.empty()&&state->authored.icon_revision!=input.icon_revision))
                 state->icons=std::make_shared<IconCache>();
-            auto icons=state->icons;std::optional<Snapshot> next;std::uint64_t source_revision=0;
+            auto icons=state->icons,default_icons=state->default_icons,indicators=state->indicators;
+            std::optional<Snapshot> next;std::uint64_t source_revision=0;
             for(unsigned attempt=0;attempt<4;++attempt){
-                const auto before=Policy::source_revision(input);auto candidate=prepare(input,force,*icons);
+                const auto before=Policy::source_revision(input);auto candidate=prepare(input,force,*icons,*default_icons,*indicators);
                 if(state->retired)return {};
                 if(state->request_revision!=request){if(state->icons==icons)state->icons.reset();return {};}
                 if(Policy::source_revision(input)!=before)continue;
@@ -177,7 +211,8 @@ public:
         try{
             auto state=std::make_shared<State>();std::optional<Snapshot> prepared;std::uint64_t source_revision=0;
             for(unsigned attempt=0;attempt<4;++attempt){
-                const auto before=Policy::source_revision(input);auto candidate=prepare(input,std::nullopt,*state->icons);
+                const auto before=Policy::source_revision(input);
+                auto candidate=prepare(input,std::nullopt,*state->icons,*state->default_icons,*state->indicators);
                 if(Policy::source_revision(input)!=before)continue;
                 if(!candidate)return std::unexpected(candidate.error());prepared=std::move(*candidate);source_revision=before;break;
             }
@@ -197,6 +232,7 @@ public:
             if(auto r=builder.on_publish([weak]{if(auto state=weak.lock())state->live=true;});!r)return std::unexpected(r.error());
             if(auto r=builder.on_retire([weak]{if(auto state=weak.lock()){
                     state->live=false;state->retired=true;state->prepared.reset();state->icons.reset();
+                    state->default_icons.reset();state->indicators.reset();
                     state->authored=DropdownInput{};state->callbacks={};state->methods=ButtonMethodRegistry{};
                 }});!r)return std::unexpected(r.error());
             return BasicNativeDropdownButton(std::move(state));

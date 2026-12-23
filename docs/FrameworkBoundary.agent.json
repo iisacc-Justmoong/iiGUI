@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/FrameworkBoundary.md",
-    "sha256": "cf2c8b4920924643d32266e99c124d848d1fc0a9e87246fa932b17a0a8f62cf8",
-    "bytes": 53320,
-    "line_count": 533,
+    "sha256": "af36017fe47df5419cd55d6fd9444682f04d637eb69702fa01cc036d52b6c491",
+    "bytes": 53981,
+    "line_count": 544,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -580,1144 +580,1145 @@
       "id": "b000079",
       "kind": "paragraph",
       "start_line": 262,
-      "end_line": 268,
-      "raw": "`iiGUI/DropdownButtonModel.h`는 앱이 제공한 버튼 색상·치수로 드롭다운의 상태와\n라벨·아이콘·방향 표시 배치를 계산한다. LVUI의 중복 버튼·드롭다운 계산 모델은\n제거했다. `iiGUI/NativeDropdownButtonView.h`가 입력·그리기·접근성과 수명을\n소유하며 LVUI 정책 어댑터의 직접 참조는 남아 있다. 동일 입력은 재조회하지 않고,\n공급자 또는 명시적 아이콘 리비전 변경은 제한된 횟수로 다시 확인한다. 재진입과\n퇴역된 요청은 적용하지 않으며 퇴역 시 콜백·공급자를 해제한다. macOS arm64의 독립\n설치 소비자와 LVUI 모델·호스트·생성 경로를 헤드리스로 검사했다.\n"
+      "end_line": 272,
+      "raw": "`iiGUI/DropdownButtonModel.h`는 앱이 제공한 버튼 색상·치수로 드롭다운의 상태와\n라벨·아이콘·방향 표시 배치를 계산한다. LVUI의 중복 버튼·드롭다운 계산 모델은\n제거했다. `iiGUI/NativeDropdownButtonView.h`가 입력·그리기·접근성과 수명을\n소유하며 디자인 시스템의 기본 아이콘·방향 표시 자산과 색상 정책을 선택적으로\n주입받는다. 기본 아이콘과 방향 표시는 앱 아이콘과 별도 캐시를 사용하며, 자산을\n공급하지 않는 독립 정책은 기존 문자 표시를 유지한다. 포커스 테두리는 입력 영역\n바깥에 그리며 부모의 클리핑을 따른다. iiGUI는 LVUI 자산을 직접 참조하지 않는다.\n동일 입력은 재조회하지 않고,\n공급자 또는 명시적 아이콘 리비전 변경은 제한된 횟수로 다시 확인한다. 재진입과\n퇴역된 요청은 적용하지 않으며 퇴역 시 콜백·공급자를 해제한다. macOS arm64의 독립\n설치 소비자와 LVUI 모델·호스트·생성 경로를 헤드리스로 검사했다.\n"
     },
     {
       "id": "b000080",
       "kind": "blank",
-      "start_line": 269,
-      "end_line": 269,
+      "start_line": 273,
+      "end_line": 273,
       "raw": "\n"
     },
     {
       "id": "b000081",
       "kind": "paragraph",
-      "start_line": 270,
-      "end_line": 276,
+      "start_line": 274,
+      "end_line": 280,
       "raw": "`iiGUI/ToggleSwitchModel.h`는 토글 선택·드래그·기하와 앱이 공급한 모션 정책을\n프레임 시각에 따라 계산한다. 잘못된 입력은 이전 상태를 보존하며 역방향 배치와\n진행 중 재목표를 지원한다. `iiGUI/NativeToggleSwitchView.h`는 입력·그리기와\n수명을 소유하고 동일한 입력과 변하지 않은 드래그 갱신을 생략한다. 포인터 취소는\n상태를 확정하지 않으며 퇴역 시 콜백을 해제한다. LVUI 토글 바인딩은 iiGUI를\n직접 참조하지 않고 앱이 조합한다. macOS arm64에서 독립 설치 소비자와 LVUI 모델·호스트·목록 결합을\n헤드리스로 검사했다.\n"
     },
     {
       "id": "b000082",
       "kind": "blank",
-      "start_line": 277,
-      "end_line": 277,
+      "start_line": 281,
+      "end_line": 281,
       "raw": "\n"
     },
     {
       "id": "b000083",
       "kind": "paragraph",
-      "start_line": 278,
-      "end_line": 285,
+      "start_line": 282,
+      "end_line": 289,
       "raw": "`iiGUI/CheckBoxModel.h`는 앱이 제공한 색상·치수와 모션으로 체크박스의 상태,\n선택 표시, 기하 및 전환을 계산한다. 자산 선택 정책은 앱이 주입하며 기본 iiGUI\n모델은 특정 디자인 시스템의 자산을 전제하지 않는다. 잘못된 구성은 기존 상태를\n보존하고 진행 중 전환은 표시된 값에서 재목표한다. macOS arm64의 독립 설치 소비자와\nLVUI 디자인·생성 경로를 헤드리스로 검사했다. `iiGUI/NativeCheckBoxView.h`는\n입력·접근성·그리기·프레임과 수명을 소유한다. 주입된 이미지가 없으면 자체\n체크 마스크를 사용하고, 동일한 입력은 재적용하지 않으며 퇴역 시 콜백과 이미지를\n해제한다. LVUI의 체크박스 바인딩은 iiGUI에 직접 의존하지 않으며 앱에서 조합한다.\n"
     },
     {
       "id": "b000084",
       "kind": "blank",
-      "start_line": 286,
-      "end_line": 286,
+      "start_line": 290,
+      "end_line": 290,
       "raw": "\n"
     },
     {
       "id": "b000085",
       "kind": "paragraph",
-      "start_line": 287,
-      "end_line": 290,
+      "start_line": 291,
+      "end_line": 294,
       "raw": "`iiGUI/CompiledViewSource.h`는 C++ 빌더 함수를 네이티브 뷰 원천으로 감싼다.\n빈 함수는 거부하고 예외는 실패 결과로 전달한다. 각 부착은 독립 세대이며 실패한\n후보는 기존 뷰를 보존한다. macOS arm64에서 독립 설치 소비자와 LVUI 생성 뷰의\n교체·실패·독립 세션·퇴역을 헤드리스로 검사했다.\n"
     },
     {
       "id": "b000086",
       "kind": "blank",
-      "start_line": 291,
-      "end_line": 291,
+      "start_line": 295,
+      "end_line": 295,
       "raw": "\n"
     },
     {
       "id": "b000087",
       "kind": "paragraph",
-      "start_line": 292,
-      "end_line": 295,
+      "start_line": 296,
+      "end_line": 299,
       "raw": "`iiGUI/SrgbColor.h`는 앱이 제공하는 sRGB 채널을 렌더러의 선형 색 공간으로\n변환하며 알파는 유지한다. 입력 채널의 유효성은 호출자가 검증한다. 패널과 목록이\n공통 함수를 사용하고 macOS arm64의 독립 설치 소비자 및 LVUI 카드·목록·표·입력\n경로를 헤드리스로 검사했다.\n"
     },
     {
       "id": "b000088",
       "kind": "blank",
-      "start_line": 296,
-      "end_line": 296,
+      "start_line": 300,
+      "end_line": 300,
       "raw": "\n"
     },
     {
       "id": "b000089",
       "kind": "paragraph",
-      "start_line": 297,
-      "end_line": 300,
+      "start_line": 301,
+      "end_line": 304,
       "raw": "`iiGUI/InputClearDrawing.h`는 입력 지우기 표시의 크기 검증과 원형 배경·텍스트\n그리기를 담당한다. 앱이 색상·글꼴과 시스템 심볼 선택을 제공하며 잘못된 기하는\n거부한다. macOS arm64에서 독립 설치 소비자와 LVUI 입력·검색 경로를 헤드리스로\n검사했다.\n"
     },
     {
       "id": "b000090",
       "kind": "blank",
-      "start_line": 301,
-      "end_line": 301,
+      "start_line": 305,
+      "end_line": 305,
       "raw": "\n"
     },
     {
       "id": "b000091",
       "kind": "paragraph",
-      "start_line": 302,
-      "end_line": 306,
+      "start_line": 306,
+      "end_line": 310,
       "raw": "`iiGUI/NativeTextLayout.h`는 문단 분할·자동 줄바꿈·암호 자소 마스킹·커서와\n선택 기하를 제공한다. 외부의 UTF-16 범위 계약을 수용하고 잘못된 UTF-8, NUL,\n스칼라 분할과 초과한 화면 줄을 거부한다. macOS arm64의 독립 설치 소비자와\nLVUI 입력·검색 결합을 헤드리스로 검사했다. 다른 운영체제의 실제 입력기는\n검사하지 않았다.\n"
     },
     {
       "id": "b000092",
       "kind": "blank",
-      "start_line": 307,
-      "end_line": 307,
+      "start_line": 311,
+      "end_line": 311,
       "raw": "\n"
     },
     {
       "id": "b000093",
       "kind": "paragraph",
-      "start_line": 308,
-      "end_line": 312,
+      "start_line": 312,
+      "end_line": 316,
       "raw": "`iiGUI/TextFieldMaterial.h`는 앱이 주입한 불변 그라디언트·음영·색상 정책으로\n입력 필드 표면 이미지를 만든다. 같은 기하·배율·상태는 마지막 이미지를 재사용하고\n잘못된 기하는 기존 캐시를 보존한다. 현재 래스터 생성은 CPU에서 수행하며 실제\nGPU 실행·다른 운영체제는 검사하지 않았다. macOS arm64의 독립 설치 소비자와\nLVUI 입력·검색·복합 목록 경로는 헤드리스로 검사했다.\n"
     },
     {
       "id": "b000094",
       "kind": "blank",
-      "start_line": 313,
-      "end_line": 313,
+      "start_line": 317,
+      "end_line": 317,
       "raw": "\n"
     },
     {
       "id": "b000095",
       "kind": "paragraph",
-      "start_line": 314,
-      "end_line": 321,
+      "start_line": 318,
+      "end_line": 325,
       "raw": "`iiGUI/RadioButtonModel.h`는 앱이 제공한 색상·치수와 모션으로 라디오 선택,\n기하와 점·표시기 색상 전환을 계산한다. 잘못된 입력은 기존 상태를 보존하며\n진행 중 재목표와 비활성·축소 모션을 지원한다. macOS arm64에서 독립 설치 소비자와\nLVUI 디자인·그룹·생성 경로를 헤드리스로 검사했다. `iiGUI/RadioGroup.h`는\n약한 참여자와 게시 경계를 사용해 배타 선택·재진입·탐색을 관리한다.\n`iiGUI/NativeRadioButtonView.h`는 입력·그리기·프레임과 수명을 소유한다. 동일한\n설정은 다시 게시하지 않으며 재진입 중 그룹 수명을 보존하고 퇴역 시 콜백과\n그룹을 해제한다. LVUI 바인딩은 iiGUI에 직접 의존하지 않고 앱에서 조합한다.\n"
     },
     {
       "id": "b000096",
       "kind": "blank",
-      "start_line": 322,
-      "end_line": 322,
+      "start_line": 326,
+      "end_line": 326,
       "raw": "\n"
     },
     {
       "id": "b000097",
       "kind": "paragraph",
-      "start_line": 323,
-      "end_line": 324,
+      "start_line": 327,
+      "end_line": 328,
       "raw": "sRGB 변환기는 앱이 공급한 목록 그리기 정책에도 주입할 수 있다. 기존 디자인\n값과 기본·상세·폼·가상 목록 결합은 macOS arm64에서 헤드리스로 검사했다.\n"
     },
     {
       "id": "b000098",
-      "kind": "blank",
-      "start_line": 325,
-      "end_line": 325,
-      "raw": "\n"
-    },
-    {
-      "id": "b000099",
-      "kind": "paragraph",
-      "start_line": 326,
-      "end_line": 328,
-      "raw": "`iiGUI/ListItemDrawingPort`는 앱이 제공한 행 그리기 정책을 동작 표면과 연결한다.\nLVUI 행 바인딩은 이미지·모델·변환기·포트를 주입받으며 iiGUI를 직접 참조하지\n않는다. macOS arm64에서 설치 헤더와 기본·복합·가상 목록을 헤드리스로 검사했다.\n"
-    },
-    {
-      "id": "b000100",
       "kind": "blank",
       "start_line": 329,
       "end_line": 329,
       "raw": "\n"
     },
     {
-      "id": "b000101",
+      "id": "b000099",
       "kind": "paragraph",
       "start_line": 330,
-      "end_line": 334,
+      "end_line": 332,
+      "raw": "`iiGUI/ListItemDrawingPort`는 앱이 제공한 행 그리기 정책을 동작 표면과 연결한다.\nLVUI 행 바인딩은 이미지·모델·변환기·포트를 주입받으며 iiGUI를 직접 참조하지\n않는다. macOS arm64에서 설치 헤더와 기본·복합·가상 목록을 헤드리스로 검사했다.\n"
+    },
+    {
+      "id": "b000100",
+      "kind": "blank",
+      "start_line": 333,
+      "end_line": 333,
+      "raw": "\n"
+    },
+    {
+      "id": "b000101",
+      "kind": "paragraph",
+      "start_line": 334,
+      "end_line": 338,
       "raw": "`iiGUI/TableViewGroup.h`는 앱이 공급한 관찰 컨텍스트 정책을 사용해 표의 가시\n사용자 View를 키별로 부착한다. 같은 키는 세션을 보존하고 제거된 키는 닫으며,\n중복 키는 거부한다. 소유 스레드 밖의 갱신은 준비 전에 거부하고 재진입·퇴역 시\n이전 갱신을 중단한다. macOS arm64의 독립 설치 소비자와 LVUI 표·머리글·스크롤\n결합을 헤드리스로 검사했다.\n"
     },
     {
       "id": "b000102",
       "kind": "blank",
-      "start_line": 335,
-      "end_line": 335,
+      "start_line": 339,
+      "end_line": 339,
       "raw": "\n"
     },
     {
       "id": "b000103",
       "kind": "paragraph",
-      "start_line": 336,
-      "end_line": 339,
+      "start_line": 340,
+      "end_line": 343,
       "raw": "`iiGUI/TableHeaderPresentation.h`는 앱의 자산·스타일 정책을 주입받아 표 머리글\n아이콘을 준비하고 클리핑된 텍스트와 이미지를 그린다. 갱신 신호가 바뀌어도 공급자\n리비전이 같으면 캐시를 재사용하며, 공급자가 준비 중 반복 변경되면 후보를 거절한다.\nmacOS arm64에서 독립 설치 소비자와 LVUI 표·머리글 결합을 헤드리스로 검사했다.\n"
     },
     {
       "id": "b000104",
       "kind": "blank",
-      "start_line": 340,
-      "end_line": 340,
+      "start_line": 344,
+      "end_line": 344,
       "raw": "\n"
     },
     {
       "id": "b000105",
       "kind": "paragraph",
-      "start_line": 341,
-      "end_line": 345,
+      "start_line": 345,
+      "end_line": 349,
       "raw": "`iiGUI/SegmentedControlModel.h`와 `NativeSegmentedControlView.h`는 앱이 공급한\n디자인 값을 검증하고 세그먼트의 기하·표면과 자식 스타일 전달을 관리한다. 실패한\n자식 변경은 이전 값을 복원하며, 재진입과 퇴역을 처리하고 동일 설정은 갱신하지 않는다.\n퇴역할 때 메서드와 자식 포트를 해제한다. macOS arm64에서 독립 설치 소비자 및\nLVUI 생성 코드·복합 목록을 창 없이 검사했다.\n"
     },
     {
       "id": "b000106",
       "kind": "blank",
-      "start_line": 346,
-      "end_line": 346,
+      "start_line": 350,
+      "end_line": 350,
       "raw": "\n"
     },
     {
       "id": "b000107",
       "kind": "paragraph",
-      "start_line": 347,
-      "end_line": 350,
+      "start_line": 351,
+      "end_line": 354,
       "raw": "`iiGUI/AlertPresentation.h`는 앱이 제공한 색과 자산을 사용해 경고창의 아이콘\n기하, 제목·설명 및 액션 입력을 준비한다. 표시되지 않는 세 액션 슬롯을 유지하고\n슬롯 범위 밖은 거절한다. macOS arm64 독립 설치 소비자와 LVUI 경고창 결합을\n헤드리스로 검사했다.\n"
     },
     {
       "id": "b000108",
       "kind": "blank",
-      "start_line": 351,
-      "end_line": 351,
+      "start_line": 355,
+      "end_line": 355,
       "raw": "\n"
     },
     {
       "id": "b000109",
       "kind": "paragraph",
-      "start_line": 352,
-      "end_line": 355,
+      "start_line": 356,
+      "end_line": 359,
       "raw": "`iiGUI/MenuItemModel.h`는 앱이 제공하는 디자인 정책을 받아 개별 메뉴 항목의\n검증, 상태 우선순위, 단축키, 하위 메뉴 방향 및 기하를 계산한다. 잘못된 입력은\n기존 설정을 보존한다. macOS arm64의 독립 설치 소비자 및 LVUI 메뉴 조합을\n창 없이 검사했다. 플랫폼 표시·GPU 동작은 검사하지 않았다.\n"
     },
     {
       "id": "b000110",
       "kind": "blank",
-      "start_line": 356,
-      "end_line": 356,
+      "start_line": 360,
+      "end_line": 360,
       "raw": "\n"
     },
     {
       "id": "b000111",
       "kind": "paragraph",
-      "start_line": 357,
-      "end_line": 361,
+      "start_line": 361,
+      "end_line": 365,
       "raw": "`iiGUI/NativeMenuItemView.h`는 주입된 모델·색상·아이콘 공급자를 사용해\n메뉴 항목의 그리기·입력·접근성·하위 메뉴 포트와 위젯 수명을 관리한다. 퇴역은\n콜백·부모 포트·아이콘 캐시를 해제한다. 아이콘 조회가 진행 중 퇴역되면 결과를\n게시하지 않으며 조회 중인 캐시의 수명은 안전하게 유지한다. macOS arm64 독립\n호스트·설치 소비자와 LVUI의 메뉴·목록 조합을 창 없이 검사했다.\n"
     },
     {
       "id": "b000112",
       "kind": "blank",
-      "start_line": 362,
-      "end_line": 362,
+      "start_line": 366,
+      "end_line": 366,
       "raw": "\n"
     },
     {
       "id": "b000113",
       "kind": "paragraph",
-      "start_line": 363,
-      "end_line": 366,
+      "start_line": 367,
+      "end_line": 370,
       "raw": "`iiGUI/MenuModel.h`는 주입된 값 계약으로 메뉴 항목 키·선택·레이아웃과\n활성화 세대를 관리한다. 비활성·숨김·구분선을 탐색에서 제외하고 재배열 시 선택을\n키로 보존하며, 이전 활성화 계획이 변경되거나 다시 열린 메뉴를 닫는 것을 거부한다.\nmacOS arm64 독립 설치 소비자와 LVUI 중첩·반복·스크롤 메뉴를 창 없이 검사했다.\n"
     },
     {
       "id": "b000114",
       "kind": "blank",
-      "start_line": 367,
-      "end_line": 367,
+      "start_line": 371,
+      "end_line": 371,
       "raw": "\n"
     },
     {
       "id": "b000115",
       "kind": "paragraph",
-      "start_line": 368,
-      "end_line": 372,
+      "start_line": 372,
+      "end_line": 376,
       "raw": "`iiGUI/NativeMenuView.h`는 주입된 값과 항목 포트로 메뉴 표면·포인터와 키보드\n입력·하위 메뉴·동적 섹션을 관리한다. 수명이 끝나면 콜백과 포트를 해제하며\n재진입 중 폐기되는 경우 현재 호출 종료까지 포트를 유지한 뒤 해제하고 갱신을\n취소한다. macOS arm64의 독립 설치 소비자와 LVUI 조건부·반복·중첩·표·목록\n메뉴를 창 없이 검사했다. 실제 운영체제 표시 및 GPU는 검사하지 않았다.\n"
     },
     {
       "id": "b000116",
       "kind": "blank",
-      "start_line": 373,
-      "end_line": 373,
+      "start_line": 377,
+      "end_line": 377,
       "raw": "\n"
     },
     {
       "id": "b000117",
       "kind": "paragraph",
-      "start_line": 374,
-      "end_line": 377,
+      "start_line": 378,
+      "end_line": 381,
       "raw": "`iiGUI/MaterialGradient.h`는 앱이 주입한 방사형 재질 정책으로 크기·배율·여백에\n맞는 마스크와 다색 래스터를 생성한다. 같은 기하와 색은 결과를 재사용하고, 색만\n바뀌면 기하를 보존하며, 정책의 기하 리비전이 바뀌면 기하를 다시 계산한다.\nmacOS arm64에서 독립 설치 소비자와 LVUI 재질·팝오버·툴팁을 창 없이 검사했다.\n"
     },
     {
       "id": "b000118",
       "kind": "blank",
-      "start_line": 378,
-      "end_line": 378,
+      "start_line": 382,
+      "end_line": 382,
       "raw": "\n"
     },
     {
       "id": "b000119",
       "kind": "paragraph",
-      "start_line": 379,
-      "end_line": 382,
+      "start_line": 383,
+      "end_line": 386,
       "raw": "`iiGUI/MaterialModel.h`는 주입된 디자인 정책으로 재질 검증·밀도별 값·색상 전환과\n방사형 기여도를 계산한다. 프레임 시각은 호출자가 제공하며 잘못된 후보는 기존 상태를\n유지한다. LVUI의 필드와 색상 정책은 앱에서 결합한다. macOS arm64의 독립 설치\n소비자와 LVUI 재질·팝오버·툴팁을 창 없이 검사했다.\n"
     },
     {
       "id": "b000120",
       "kind": "blank",
-      "start_line": 383,
-      "end_line": 383,
+      "start_line": 387,
+      "end_line": 387,
       "raw": "\n"
     },
     {
       "id": "b000121",
       "kind": "paragraph",
-      "start_line": 384,
-      "end_line": 387,
+      "start_line": 388,
+      "end_line": 391,
       "raw": "`iiGUI/NativeMaterialView.h`는 주입된 재질 모델과 그라데이션 정책으로 위젯 표면,\n윤곽·그림자·배경 효과와 필요한 프레임 요청을 관리한다. 퇴역 시 모션을 정지하고\n그라데이션과 윤곽 캐시를 해제한다. macOS arm64에서 독립 설치 소비자와 LVUI\n모바일 탐색·팝오버·툴팁을 창 없이 검사했다. 실제 GPU 표시는 검사하지 않았다.\n"
     },
     {
       "id": "b000122",
       "kind": "blank",
-      "start_line": 388,
-      "end_line": 388,
+      "start_line": 392,
+      "end_line": 392,
       "raw": "\n"
     },
     {
       "id": "b000123",
       "kind": "paragraph",
-      "start_line": 389,
-      "end_line": 392,
+      "start_line": 393,
+      "end_line": 396,
       "raw": "`iiGUI/PopoverModel.h`와 `NativePopoverView.h`는 팝오버 검증·자연 크기·재질·\n모션·입력과 수명을 소유한다. 닫힌 화면의 콜백과 밑그림 캐시를 해제하고 재진입으로\n퇴역된 갱신은 게시하지 않는다. 기존 표면 기능 검사도 iiGUI에 유지한다. macOS\narm64에서 독립 설치 소비자와 LVUI 생성·윈도우 악센트 경로를 창 없이 검사했다.\n"
     },
     {
       "id": "b000124",
       "kind": "blank",
-      "start_line": 393,
-      "end_line": 393,
+      "start_line": 397,
+      "end_line": 397,
       "raw": "\n"
     },
     {
       "id": "b000125",
       "kind": "paragraph",
-      "start_line": 394,
-      "end_line": 397,
+      "start_line": 398,
+      "end_line": 401,
       "raw": "`iiGUI/NativePageRouterView.h`는 앱이 주입한 탐색·페이지 계약으로 후보 뷰와\n이력 확정을 연결한다. 호스트 교체 전 후보를 준비하고 퇴역 시 자신이 게시한 연결과\n참조를 해제하며 늦은 게시 콜백은 다시 연결하지 않는다. macOS arm64 독립 설치\n소비자와 LVUI 후보 실패·교체·지연 게시를 창 없이 검사했다.\n"
     },
     {
       "id": "b000126",
       "kind": "blank",
-      "start_line": 398,
-      "end_line": 398,
+      "start_line": 402,
+      "end_line": 402,
       "raw": "\n"
     },
     {
       "id": "b000127",
       "kind": "paragraph",
-      "start_line": 399,
-      "end_line": 403,
+      "start_line": 403,
+      "end_line": 407,
       "raw": "`iiGUI/ColorPickerButtonModel.h`와 `NativeColorPickerButtonView.h`는 색상 선택\n버튼의 상태·기하·그리기·입력과 수명을 관리한다. 색상 자산과 공급자는 앱이\n주입한다. 불안정한 공급자는 기존 값을 보존하고 퇴역 중 조회는 게시하지 않으며\n콜백과 공급자를 해제한다. macOS arm64 독립 설치 소비자와 LVUI 색상 버튼·\n윈도우 강조색을 창 없이 검사했다.\n"
     },
     {
       "id": "b000128",
       "kind": "blank",
-      "start_line": 404,
-      "end_line": 404,
+      "start_line": 408,
+      "end_line": 408,
       "raw": "\n"
     },
     {
       "id": "b000129",
       "kind": "paragraph",
-      "start_line": 405,
-      "end_line": 406,
+      "start_line": 409,
+      "end_line": 410,
       "raw": "색상 선택 버튼의 불변 색상환 래스터는 살아 있는 버튼이 공유하며 마지막 사용자가\n퇴역하면 강한 캐시 참조를 남기지 않는다. macOS arm64에서 공유와 해제를 검사했다.\n"
     },
     {
       "id": "b000130",
-      "kind": "blank",
-      "start_line": 407,
-      "end_line": 407,
-      "raw": "\n"
-    },
-    {
-      "id": "b000131",
-      "kind": "paragraph",
-      "start_line": 408,
-      "end_line": 408,
-      "raw": "`iiGUI/ComboBoxModel.h`와 `NativeComboBoxView.h`는 콤보 상자 상태·기하·그리기·입력 및 퇴역을 소유한다. 퇴역할 때 콜백과 메서드를 해제하며 macOS arm64에서 목록 선택기와 독립 설치 소비자를 창 없이 검사했다.\n"
-    },
-    {
-      "id": "b000132",
-      "kind": "blank",
-      "start_line": 409,
-      "end_line": 409,
-      "raw": "\n"
-    },
-    {
-      "id": "b000133",
-      "kind": "paragraph",
-      "start_line": 410,
-      "end_line": 410,
-      "raw": "`iiGUI/LinkModel.h`와 `NativeLinkView.h`는 링크 상태·배치·입력·그리기와 퇴역을 담당하고 탐색 대상은 주입받는다. 콜백 중 퇴역은 활성 호출이 끝난 뒤 페이지와 캡처를 해제한다. macOS arm64에서 독립 설치와 LVUI 탐색 경로를 창 없이 검사했다.\n"
-    },
-    {
-      "id": "b000134",
       "kind": "blank",
       "start_line": 411,
       "end_line": 411,
       "raw": "\n"
     },
     {
-      "id": "b000135",
+      "id": "b000131",
       "kind": "paragraph",
       "start_line": 412,
       "end_line": 412,
-      "raw": "`iiGUI/NativeEditorCanvasView.h`는 문서 영역 질의, 불변 그리기 스냅샷, 펜·스크롤 입력과 취소 수명을 소유한다. 변경이 없으면 재질의하지 않는다. macOS arm64에서 LVUI NativeView 연결과 독립 소비자를 창 없이 검사했다.\n"
+      "raw": "`iiGUI/ComboBoxModel.h`와 `NativeComboBoxView.h`는 콤보 상자 상태·기하·그리기·입력 및 퇴역을 소유한다. 퇴역할 때 콜백과 메서드를 해제하며 macOS arm64에서 목록 선택기와 독립 설치 소비자를 창 없이 검사했다.\n"
     },
     {
-      "id": "b000136",
+      "id": "b000132",
       "kind": "blank",
       "start_line": 413,
       "end_line": 413,
       "raw": "\n"
     },
     {
-      "id": "b000137",
+      "id": "b000133",
       "kind": "paragraph",
       "start_line": 414,
+      "end_line": 414,
+      "raw": "`iiGUI/LinkModel.h`와 `NativeLinkView.h`는 링크 상태·배치·입력·그리기와 퇴역을 담당하고 탐색 대상은 주입받는다. 콜백 중 퇴역은 활성 호출이 끝난 뒤 페이지와 캡처를 해제한다. macOS arm64에서 독립 설치와 LVUI 탐색 경로를 창 없이 검사했다.\n"
+    },
+    {
+      "id": "b000134",
+      "kind": "blank",
+      "start_line": 415,
+      "end_line": 415,
+      "raw": "\n"
+    },
+    {
+      "id": "b000135",
+      "kind": "paragraph",
+      "start_line": 416,
+      "end_line": 416,
+      "raw": "`iiGUI/NativeEditorCanvasView.h`는 문서 영역 질의, 불변 그리기 스냅샷, 펜·스크롤 입력과 취소 수명을 소유한다. 변경이 없으면 재질의하지 않는다. macOS arm64에서 LVUI NativeView 연결과 독립 소비자를 창 없이 검사했다.\n"
+    },
+    {
+      "id": "b000136",
+      "kind": "blank",
+      "start_line": 417,
       "end_line": 417,
+      "raw": "\n"
+    },
+    {
+      "id": "b000137",
+      "kind": "paragraph",
+      "start_line": 418,
+      "end_line": 421,
       "raw": "`iiGUI/NativeEditorTimelineView.h`는 가시 구간 질의, 장면·재생선 갱신, 입력과 드래그 중에만 필요한 프레임을 관리한다. 팔레트는 주입되며 색상만 바뀔 때 데이터를 재질의하지 않는다. macOS arm64에서 LVUI 토큰과 NativeView 연결, 독립 소비자를 창 없이 검사했다.\n가시 구간의 시작부터 끝까지 모든 프레임 경계를 클립과 재생선과 같은 좌표로 그린다.\n프로젝트의 정확한 유리수 프레임 레이트로 ¼초와 1초 눈금을 가장 가까운 프레임에 맞추고, 정확히 중간이면 뒤쪽 프레임에 배치한다.\n한 논리 픽셀에 여러 경계가 들어오면 그 열의 가장 긴 눈금을 사용한다. 레이트만 변경되면 눈금자를 다시 그린다.\n"
     },
     {
       "id": "b000138",
-      "kind": "blank",
-      "start_line": 418,
-      "end_line": 418,
-      "raw": "\n"
-    },
-    {
-      "id": "b000139",
-      "kind": "paragraph",
-      "start_line": 419,
-      "end_line": 419,
-      "raw": "`iiGUI/DocumentLayout.h`는 앱이 주입한 문서 구조로 배치, 텍스트 측정과 그리기 프레임을 생성한다. 문서와 레이아웃 정책은 iiGUI가 소유하지 않으며 임시 문서에 대한 비소유 뷰 생성을 금지한다. macOS arm64 독립 소비자와 LVUI 문서 배치·오류 경로를 창 없이 검사했다.\n"
-    },
-    {
-      "id": "b000140",
-      "kind": "blank",
-      "start_line": 420,
-      "end_line": 420,
-      "raw": "\n"
-    },
-    {
-      "id": "b000141",
-      "kind": "paragraph",
-      "start_line": 421,
-      "end_line": 421,
-      "raw": "`iiGUI/CollectionWidgetNavigation.h`는 앱이 주입한 목록·탐색 상태를 포인터와 키보드에 연결한다. 재진입으로 폐기되면 구독과 콜백을 해제하고 남은 입력을 중단한다. 자신의 입력 핸들러를 자식 컨트롤로 오인하지 않으며 자식 컨트롤 우선순위는 유지한다. macOS arm64에서 생성된 목록의 선택·측정·포커스·수명과 독립 소비자를 창 없이 검사했다. 선택적 LVUI 통합 검사는 LVUI가 생성한 아이콘 헤더 경로를 사용한다.\n"
-    },
-    {
-      "id": "b000142",
       "kind": "blank",
       "start_line": 422,
       "end_line": 422,
       "raw": "\n"
     },
     {
-      "id": "b000143",
+      "id": "b000139",
       "kind": "paragraph",
       "start_line": 423,
       "end_line": 423,
-      "raw": "`iiGUI/ColorSurfaceModel.h`와 `NativeColorSurfaceView.h`는 색상 표면의 검증·좌표·입력·그리기와 수명을 담당한다. 앱의 원천 리비전이 그대로면 래스터를 재요청하지 않고 폐기 중 조회는 게시하지 않는다. macOS arm64에서 LVUI 색상 세션과 생성 코드, 독립 설치 소비자를 창 없이 검사했다.\n"
+      "raw": "`iiGUI/DocumentLayout.h`는 앱이 주입한 문서 구조로 배치, 텍스트 측정과 그리기 프레임을 생성한다. 문서와 레이아웃 정책은 iiGUI가 소유하지 않으며 임시 문서에 대한 비소유 뷰 생성을 금지한다. macOS arm64 독립 소비자와 LVUI 문서 배치·오류 경로를 창 없이 검사했다.\n"
     },
     {
-      "id": "b000144",
+      "id": "b000140",
       "kind": "blank",
       "start_line": 424,
       "end_line": 424,
       "raw": "\n"
     },
     {
-      "id": "b000145",
+      "id": "b000141",
       "kind": "paragraph",
       "start_line": 425,
       "end_line": 425,
-      "raw": "`iiGUI/TabModel.h`와 `NativeTabView.h`는 탭의 상태·배치·그리기·입력과 수명 및 탭 막대 선택 모델을 담당한다. 아이콘 원천은 주입되고 같은 리비전은 재조회하지 않으며, 재진입한 최신 요청이 이전 후보보다 우선한다. macOS arm64에서 LVUI 탭·동적 섹션과 독립 소비자를 창 없이 검사했다.\n"
+      "raw": "`iiGUI/CollectionWidgetNavigation.h`는 앱이 주입한 목록·탐색 상태를 포인터와 키보드에 연결한다. 재진입으로 폐기되면 구독과 콜백을 해제하고 남은 입력을 중단한다. 자신의 입력 핸들러를 자식 컨트롤로 오인하지 않으며 자식 컨트롤 우선순위는 유지한다. macOS arm64에서 생성된 목록의 선택·측정·포커스·수명과 독립 소비자를 창 없이 검사했다. 선택적 LVUI 통합 검사는 LVUI가 생성한 아이콘 헤더 경로를 사용한다.\n"
     },
     {
-      "id": "b000146",
+      "id": "b000142",
       "kind": "blank",
       "start_line": 426,
       "end_line": 426,
       "raw": "\n"
     },
     {
-      "id": "b000147",
+      "id": "b000143",
       "kind": "paragraph",
       "start_line": 427,
       "end_line": 427,
-      "raw": "`iiGUI/NativeTabBarView.h`는 주입된 탭 포트의 등록·선택·키보드 탐색·동적 섹션 및 수명을 소유한다. 선택 중 폐기되면 호출 종료 후 자식 포트와 콜백을 해제한다. macOS arm64에서 LVUI 생성·동적 슬롯과 독립 소비자를 창 없이 검사했다.\n"
+      "raw": "`iiGUI/ColorSurfaceModel.h`와 `NativeColorSurfaceView.h`는 색상 표면의 검증·좌표·입력·그리기와 수명을 담당한다. 앱의 원천 리비전이 그대로면 래스터를 재요청하지 않고 폐기 중 조회는 게시하지 않는다. macOS arm64에서 LVUI 색상 세션과 생성 코드, 독립 설치 소비자를 창 없이 검사했다.\n"
     },
     {
-      "id": "b000148",
+      "id": "b000144",
       "kind": "blank",
       "start_line": 428,
       "end_line": 428,
       "raw": "\n"
     },
     {
-      "id": "b000149",
+      "id": "b000145",
       "kind": "paragraph",
       "start_line": 429,
       "end_line": 429,
-      "raw": "`iiGUI/CardModel.h`와 `NativeCardView.h`는 카드 상태·배치·선택·입력·그리기와 슬롯 수명을 소유한다. 앱은 디자인 값과 기본 라벨·아이콘 원천을 주입한다. 같은 입력은 재처리하지 않으며 조회 중 새 요청이나 퇴역이 발생하면 오래된 결과를 게시하지 않는다. macOS arm64의 독립 설치 소비자와 LVUI 카드·슬롯 경로를 창 없이 검사했다. 실제 운영체제 표시와 GPU는 검사하지 않았다.\n"
+      "raw": "`iiGUI/TabModel.h`와 `NativeTabView.h`는 탭의 상태·배치·그리기·입력과 수명 및 탭 막대 선택 모델을 담당한다. 아이콘 원천은 주입되고 같은 리비전은 재조회하지 않으며, 재진입한 최신 요청이 이전 후보보다 우선한다. macOS arm64에서 LVUI 탭·동적 섹션과 독립 소비자를 창 없이 검사했다.\n"
     },
     {
-      "id": "b000150",
+      "id": "b000146",
       "kind": "blank",
       "start_line": 430,
       "end_line": 430,
       "raw": "\n"
     },
     {
-      "id": "b000151",
+      "id": "b000147",
       "kind": "paragraph",
       "start_line": 431,
       "end_line": 431,
-      "raw": "`iiGUI/ListItemSegmentsModel.h`와 `NativeListItemSegmentsView.h`는 목록 세그먼트의 선택·기하·키보드 입력과 버튼 조합을 소유한다. 입력을 게시 전에 준비할 수 있으며 퇴역 시 콜백·명령과 자식 연결을 해제한다. macOS arm64에서 독립 설치 소비자와 LVUI 복합 목록 경로를 창 없이 검사했다.\n"
+      "raw": "`iiGUI/NativeTabBarView.h`는 주입된 탭 포트의 등록·선택·키보드 탐색·동적 섹션 및 수명을 소유한다. 선택 중 폐기되면 호출 종료 후 자식 포트와 콜백을 해제한다. macOS arm64에서 LVUI 생성·동적 슬롯과 독립 소비자를 창 없이 검사했다.\n"
     },
     {
-      "id": "b000152",
+      "id": "b000148",
       "kind": "blank",
       "start_line": 432,
       "end_line": 432,
       "raw": "\n"
     },
     {
-      "id": "b000153",
+      "id": "b000149",
       "kind": "paragraph",
       "start_line": 433,
       "end_line": 433,
-      "raw": "`iiGUI/ListItemSelectorModel.h`와 `NativeListItemSelectorView.h`는 선택·유효성·메뉴·키보드 및 자식 위젯 수명을 소유한다. 앱은 디자인 값과 메뉴·콤보 상자 계약을 주입한다. 퇴역 후 콜백의 예외를 보관하지 않아 캡처된 자원이 해제된다. 목록 세그먼트도 같은 예외 수명 규칙을 따른다. macOS arm64에서 독립 설치 소비자와 LVUI 생성·복합 목록 경로를 창 없이 검사했다.\n"
+      "raw": "`iiGUI/CardModel.h`와 `NativeCardView.h`는 카드 상태·배치·선택·입력·그리기와 슬롯 수명을 소유한다. 앱은 디자인 값과 기본 라벨·아이콘 원천을 주입한다. 같은 입력은 재처리하지 않으며 조회 중 새 요청이나 퇴역이 발생하면 오래된 결과를 게시하지 않는다. macOS arm64의 독립 설치 소비자와 LVUI 카드·슬롯 경로를 창 없이 검사했다. 실제 운영체제 표시와 GPU는 검사하지 않았다.\n"
     },
     {
-      "id": "b000154",
+      "id": "b000150",
       "kind": "blank",
       "start_line": 434,
       "end_line": 434,
       "raw": "\n"
     },
     {
-      "id": "b000155",
+      "id": "b000151",
       "kind": "paragraph",
       "start_line": 435,
       "end_line": 435,
-      "raw": "`iiGUI/ColorChannelSurface.h`는 채널 공급자의 일곱 색상 정점을 보간해 표면 래스터를 생성하고 리비전이 바뀐 결과와 오래된 입력을 거절한다. 원천·색상 계약은 앱이 정책으로 주입한다. macOS arm64의 독립 설치 소비자와 LVUI 채널 통합을 창 없이 검사했다.\n"
+      "raw": "`iiGUI/ListItemSegmentsModel.h`와 `NativeListItemSegmentsView.h`는 목록 세그먼트의 선택·기하·키보드 입력과 버튼 조합을 소유한다. 입력을 게시 전에 준비할 수 있으며 퇴역 시 콜백·명령과 자식 연결을 해제한다. macOS arm64에서 독립 설치 소비자와 LVUI 복합 목록 경로를 창 없이 검사했다.\n"
     },
     {
-      "id": "b000156",
+      "id": "b000152",
       "kind": "blank",
       "start_line": 436,
       "end_line": 436,
       "raw": "\n"
     },
     {
-      "id": "b000157",
+      "id": "b000153",
       "kind": "paragraph",
       "start_line": 437,
       "end_line": 437,
-      "raw": "`iiGUI/TextInputModel.h`의 `BasicTextInput`은 주입된 Unicode 경계로 텍스트 선택, IME 조합, 주변 삭제와 제한된 실행 취소 이력을 소유한다. 독립 소비자는 `TextInputModel`과 `make_text_input_boundary`를 사용할 수 있다. macOS arm64에서 독립 설치 소비자와 LVUI 조합·이력 행렬 및 입력 필드를 창 없이 검사했다.\n"
+      "raw": "`iiGUI/ListItemSelectorModel.h`와 `NativeListItemSelectorView.h`는 선택·유효성·메뉴·키보드 및 자식 위젯 수명을 소유한다. 앱은 디자인 값과 메뉴·콤보 상자 계약을 주입한다. 퇴역 후 콜백의 예외를 보관하지 않아 캡처된 자원이 해제된다. 목록 세그먼트도 같은 예외 수명 규칙을 따른다. macOS arm64에서 독립 설치 소비자와 LVUI 생성·복합 목록 경로를 창 없이 검사했다.\n"
     },
     {
-      "id": "b000158",
+      "id": "b000154",
       "kind": "blank",
       "start_line": 438,
       "end_line": 438,
       "raw": "\n"
     },
     {
-      "id": "b000159",
+      "id": "b000155",
       "kind": "paragraph",
       "start_line": 439,
       "end_line": 439,
-      "raw": "`iiGUI/NativeInputFieldView.h`의 `BasicNativeInputField`는 주입된 텍스트 모델과 디자인 정책을 사용해 필드의 입력·글자 배치·선택·그리기와 위젯 수명을 관리한다. 퇴역은 콜백과 클립보드 연결을 끊고 활성 호출이 끝나면 텍스트 모델·배치·재질 캐시를 해제한다. macOS arm64의 독립 설치 소비자와 LVUI 입력기·생성·목록·표·색상 피커를 창 없이 검사했다. 실제 창·GPU와 다른 운영체제는 검사하지 않았다.\n"
+      "raw": "`iiGUI/ColorChannelSurface.h`는 채널 공급자의 일곱 색상 정점을 보간해 표면 래스터를 생성하고 리비전이 바뀐 결과와 오래된 입력을 거절한다. 원천·색상 계약은 앱이 정책으로 주입한다. macOS arm64의 독립 설치 소비자와 LVUI 채널 통합을 창 없이 검사했다.\n"
     },
     {
-      "id": "b000160",
+      "id": "b000156",
       "kind": "blank",
       "start_line": 440,
       "end_line": 440,
       "raw": "\n"
     },
     {
-      "id": "b000161",
+      "id": "b000157",
       "kind": "paragraph",
       "start_line": 441,
       "end_line": 441,
-      "raw": "`iiGUI/NativeTextEditorView.h`는 주입된 입력 필드를 조합하고 최소 높이를 적용한다. 필드의 텍스트·입력·퇴역을 재사용하며 iiGUI는 LVUI에 의존하지 않는다. macOS arm64 독립 설치 소비자와 LVUI 생성·스크롤 경로를 창 없이 검사했다.\n"
+      "raw": "`iiGUI/TextInputModel.h`의 `BasicTextInput`은 주입된 Unicode 경계로 텍스트 선택, IME 조합, 주변 삭제와 제한된 실행 취소 이력을 소유한다. 독립 소비자는 `TextInputModel`과 `make_text_input_boundary`를 사용할 수 있다. macOS arm64에서 독립 설치 소비자와 LVUI 조합·이력 행렬 및 입력 필드를 창 없이 검사했다.\n"
     },
     {
-      "id": "b000162",
+      "id": "b000158",
       "kind": "blank",
       "start_line": 442,
       "end_line": 442,
       "raw": "\n"
     },
     {
-      "id": "b000163",
+      "id": "b000159",
       "kind": "paragraph",
       "start_line": 443,
       "end_line": 443,
-      "raw": "`iiGUI/SliderModel.h`와 `iiGUI/NativeSliderView.h`는 슬라이더의 범위·스냅·배치·입력·접근성·그리기·모션 및 퇴역을 제공한다. 디자인 값과 아이콘 공급은 정책으로 주입하며 iiGUI는 LVUI에 의존하지 않는다. 프레임은 진행 중인 모션에만 요청한다.\n"
+      "raw": "`iiGUI/NativeInputFieldView.h`의 `BasicNativeInputField`는 주입된 텍스트 모델과 디자인 정책을 사용해 필드의 입력·글자 배치·선택·그리기와 위젯 수명을 관리한다. 퇴역은 콜백과 클립보드 연결을 끊고 활성 호출이 끝나면 텍스트 모델·배치·재질 캐시를 해제한다. macOS arm64의 독립 설치 소비자와 LVUI 입력기·생성·목록·표·색상 피커를 창 없이 검사했다. 실제 창·GPU와 다른 운영체제는 검사하지 않았다.\n"
     },
     {
-      "id": "b000164",
+      "id": "b000160",
       "kind": "blank",
       "start_line": 444,
       "end_line": 444,
       "raw": "\n"
     },
     {
-      "id": "b000165",
+      "id": "b000161",
       "kind": "paragraph",
       "start_line": 445,
       "end_line": 445,
-      "raw": "`iiGUI/NativeSearchFieldView.h`는 입력 필드·아이콘·재질을 조합하고 배치·입력·그리기·수명을 관리한다. 정책과 실제 필드 구현은 앱이 주입하며 iiGUI는 LVUI를 참조하지 않는다. 퇴역 시 편집 콜백과 재질 래스터 자원을 해제한다.\n"
+      "raw": "`iiGUI/NativeTextEditorView.h`는 주입된 입력 필드를 조합하고 최소 높이를 적용한다. 필드의 텍스트·입력·퇴역을 재사용하며 iiGUI는 LVUI에 의존하지 않는다. macOS arm64 독립 설치 소비자와 LVUI 생성·스크롤 경로를 창 없이 검사했다.\n"
     },
     {
-      "id": "b000166",
+      "id": "b000162",
       "kind": "blank",
       "start_line": 446,
       "end_line": 446,
       "raw": "\n"
     },
     {
-      "id": "b000167",
+      "id": "b000163",
       "kind": "paragraph",
       "start_line": 447,
       "end_line": 447,
-      "raw": "`iiGUI/NativeTableCellItemView.h`는 주입된 셀 모델·편집 필드를 조합하여 입력·그리기·검증 호출·퇴역을 관리한다. 퇴역 중 다시 진입한 갱신은 이전 상태를 게시하지 않고 콜백·초안·검증기를 반환한다.\n"
+      "raw": "`iiGUI/SliderModel.h`와 `iiGUI/NativeSliderView.h`는 슬라이더의 범위·스냅·배치·입력·접근성·그리기·모션 및 퇴역을 제공한다. 디자인 값과 아이콘 공급은 정책으로 주입하며 iiGUI는 LVUI에 의존하지 않는다. 프레임은 진행 중인 모션에만 요청한다.\n"
     },
     {
-      "id": "b000168",
+      "id": "b000164",
       "kind": "blank",
       "start_line": 448,
       "end_line": 448,
       "raw": "\n"
     },
     {
-      "id": "b000169",
+      "id": "b000165",
       "kind": "paragraph",
       "start_line": 449,
       "end_line": 449,
-      "raw": "`iiGUI/TableCellItemModel.h`는 셀 상태·기하와 형식 검증을, `iiGUI/TableRowViewModel.h`는 키 검증과 가시 셀 배치를 소유한다. 텍스트 검증 및 사용자 검증기 계약은 앱 정책으로 주입한다.\n"
+      "raw": "`iiGUI/NativeSearchFieldView.h`는 입력 필드·아이콘·재질을 조합하고 배치·입력·그리기·수명을 관리한다. 정책과 실제 필드 구현은 앱이 주입하며 iiGUI는 LVUI를 참조하지 않는다. 퇴역 시 편집 콜백과 재질 래스터 자원을 해제한다.\n"
     },
     {
-      "id": "b000170",
+      "id": "b000166",
       "kind": "blank",
       "start_line": 450,
       "end_line": 450,
       "raw": "\n"
     },
     {
-      "id": "b000171",
+      "id": "b000167",
       "kind": "paragraph",
       "start_line": 451,
       "end_line": 451,
-      "raw": "`iiGUI/NativeTableRowView.h`는 가시 셀만 키 기준으로 유지하고 입력과 위젯 수명을 관리한다. 게시된 키 인덱스를 재사용하며 행이 퇴역하면 콜백과 셀 상태를 해제한다.\n"
+      "raw": "`iiGUI/NativeTableCellItemView.h`는 주입된 셀 모델·편집 필드를 조합하여 입력·그리기·검증 호출·퇴역을 관리한다. 퇴역 중 다시 진입한 갱신은 이전 상태를 게시하지 않고 콜백·초안·검증기를 반환한다.\n"
     },
     {
-      "id": "b000172",
+      "id": "b000168",
       "kind": "blank",
       "start_line": 452,
       "end_line": 452,
       "raw": "\n"
     },
     {
-      "id": "b000173",
+      "id": "b000169",
       "kind": "paragraph",
       "start_line": 453,
       "end_line": 453,
-      "raw": "`iiGUI/NativeColorPickerValuesView.h`는 비교 견본과 HEX·알파 입력 행의 배치·그리기·입력·수명을 소유한다. 앱이 세션과 입력 필드 정책을 주입하며 퇴역 시 세션과 콜백을 해제한다.\n"
+      "raw": "`iiGUI/TableCellItemModel.h`는 셀 상태·기하와 형식 검증을, `iiGUI/TableRowViewModel.h`는 키 검증과 가시 셀 배치를 소유한다. 텍스트 검증 및 사용자 검증기 계약은 앱 정책으로 주입한다.\n"
     },
     {
-      "id": "b000174",
+      "id": "b000170",
       "kind": "blank",
       "start_line": 454,
       "end_line": 454,
       "raw": "\n"
     },
     {
-      "id": "b000175",
+      "id": "b000171",
       "kind": "paragraph",
       "start_line": 455,
       "end_line": 455,
-      "raw": "`iiGUI/NativeColorChannelView.h`는 채널 표면과 숫자 입력을 조합하며 리비전 검증·배치·편집·퇴역을 관리한다. 앱은 교체 가능한 색상 원천과 입력 필드를 공급한다.\n"
+      "raw": "`iiGUI/NativeTableRowView.h`는 가시 셀만 키 기준으로 유지하고 입력과 위젯 수명을 관리한다. 게시된 키 인덱스를 재사용하며 행이 퇴역하면 콜백과 셀 상태를 해제한다.\n"
     },
     {
-      "id": "b000176",
+      "id": "b000172",
       "kind": "blank",
       "start_line": 456,
       "end_line": 456,
       "raw": "\n"
     },
     {
-      "id": "b000177",
+      "id": "b000173",
       "kind": "paragraph",
       "start_line": 457,
       "end_line": 457,
-      "raw": "`iiGUI/ColorPickerLayout.h`는 앱이 주입한 디자인 치수를 사용해 선택기 배치를 계산한다. `iiGUI/NativeColorPickerView.h`는 표면·채널·값·버튼을 조합하고 세션·콜백·취소 수명을 관리한다. iiGUI는 LVUI나 색상 SDK에 의존하지 않는다.\n"
+      "raw": "`iiGUI/NativeColorPickerValuesView.h`는 비교 견본과 HEX·알파 입력 행의 배치·그리기·입력·수명을 소유한다. 앱이 세션과 입력 필드 정책을 주입하며 퇴역 시 세션과 콜백을 해제한다.\n"
     },
     {
-      "id": "b000178",
+      "id": "b000174",
       "kind": "blank",
       "start_line": 458,
       "end_line": 458,
       "raw": "\n"
     },
     {
-      "id": "b000179",
+      "id": "b000175",
       "kind": "paragraph",
       "start_line": 459,
       "end_line": 459,
-      "raw": "`iiGUI/MobileNavigationModel.h`, `iiGUI/MobileNavigationMotion.h`, `iiGUI/NativeMobileNavigationView.h`는 모바일 탐색의 상태·배치·배지·프레임 모션과 위젯 수명을 소유한다. 디자인 값과 아이콘 공급은 정책으로 주입하며 퇴역 시 캐시와 콜백을 반환한다.\n"
+      "raw": "`iiGUI/NativeColorChannelView.h`는 채널 표면과 숫자 입력을 조합하며 리비전 검증·배치·편집·퇴역을 관리한다. 앱은 교체 가능한 색상 원천과 입력 필드를 공급한다.\n"
     },
     {
-      "id": "b000180",
+      "id": "b000176",
       "kind": "blank",
       "start_line": 460,
       "end_line": 460,
       "raw": "\n"
     },
     {
-      "id": "b000181",
+      "id": "b000177",
       "kind": "paragraph",
       "start_line": 461,
       "end_line": 461,
-      "raw": "`iiGUI/HierarchyItemModel.h`는 계층 행의 상태·기하와 원천 행 투영을, `iiGUI/NativeHierarchyItemView.h`는 입력·그리기·자식 View·수명을 소유한다. 디자인과 아이콘은 앱 정책으로 주입하며 퇴역 시 캐시와 콜백을 해제한다.\n"
+      "raw": "`iiGUI/ColorPickerLayout.h`는 앱이 주입한 디자인 치수를 사용해 선택기 배치를 계산한다. `iiGUI/NativeColorPickerView.h`는 표면·채널·값·버튼을 조합하고 세션·콜백·취소 수명을 관리한다. iiGUI는 LVUI나 색상 SDK에 의존하지 않는다.\n"
     },
     {
-      "id": "b000182",
+      "id": "b000178",
       "kind": "blank",
       "start_line": 462,
       "end_line": 462,
       "raw": "\n"
     },
     {
-      "id": "b000183",
+      "id": "b000179",
       "kind": "paragraph",
       "start_line": 463,
       "end_line": 463,
-      "raw": "`iiGUI/HierarchyToolbarModel.h`와 `NativeHierarchyToolbarView.h`는 ID 인덱스·선택·탐색·배치·입력과 위젯 수명을 소유한다. 앱이 디자인 값과 아이콘 공급을 주입하며 퇴역 시 버튼·캐시·콜백을 해제한다. macOS arm64 독립 설치 소비자와 LVUI 생성·계층 패널 경로를 창 없이 검사했다.\n"
+      "raw": "`iiGUI/MobileNavigationModel.h`, `iiGUI/MobileNavigationMotion.h`, `iiGUI/NativeMobileNavigationView.h`는 모바일 탐색의 상태·배치·배지·프레임 모션과 위젯 수명을 소유한다. 디자인 값과 아이콘 공급은 정책으로 주입하며 퇴역 시 캐시와 콜백을 반환한다.\n"
     },
     {
-      "id": "b000184",
+      "id": "b000180",
       "kind": "blank",
       "start_line": 464,
       "end_line": 464,
       "raw": "\n"
     },
     {
-      "id": "b000185",
+      "id": "b000181",
       "kind": "paragraph",
       "start_line": 465,
       "end_line": 465,
-      "raw": "`iiGUI/TableHeaderModel.h`와 `NativeTableHeaderView.h`는 주입된 표 데이터와 표시 범위로 열 검증·적중·입력·접근성·그리기 및 위젯 수명을 관리한다. 퇴역 중 실행이 끝난 뒤 프레젠테이션·자식 View·콜백을 해제한다. macOS arm64 독립 설치 소비자와 LVUI 생성·사용자 열·접근성 경로를 창 없이 검사했다.\n"
+      "raw": "`iiGUI/HierarchyItemModel.h`는 계층 행의 상태·기하와 원천 행 투영을, `iiGUI/NativeHierarchyItemView.h`는 입력·그리기·자식 View·수명을 소유한다. 디자인과 아이콘은 앱 정책으로 주입하며 퇴역 시 캐시와 콜백을 해제한다.\n"
     },
     {
-      "id": "b000186",
+      "id": "b000182",
       "kind": "blank",
       "start_line": 466,
       "end_line": 466,
       "raw": "\n"
     },
     {
-      "id": "b000187",
+      "id": "b000183",
       "kind": "paragraph",
       "start_line": 467,
       "end_line": 467,
-      "raw": "`iiGUI/NativeHierarchyListView.h`는 주입된 계층 원천과 항목을 키별 가상 행으로 조합하고 입력·스크롤·드래그·수명을 관리한다. 퇴역 시 실행 중인 게시와 콜백이 끝난 뒤 원천·아이콘 캐시와 팩터리를 해제한다. 재진입한 최신 원천은 마운트된 키를 유지하며 다음 게시로 반영한다. macOS arm64 독립 설치 소비자와 LVUI 가상화·접근·생성 경로를 창 없이 검사했다.\n"
+      "raw": "`iiGUI/HierarchyToolbarModel.h`와 `NativeHierarchyToolbarView.h`는 ID 인덱스·선택·탐색·배치·입력과 위젯 수명을 소유한다. 앱이 디자인 값과 아이콘 공급을 주입하며 퇴역 시 버튼·캐시·콜백을 해제한다. macOS arm64 독립 설치 소비자와 LVUI 생성·계층 패널 경로를 창 없이 검사했다.\n"
     },
     {
-      "id": "b000188",
+      "id": "b000184",
       "kind": "blank",
       "start_line": 468,
       "end_line": 468,
       "raw": "\n"
     },
     {
-      "id": "b000189",
+      "id": "b000185",
       "kind": "paragraph",
       "start_line": 469,
       "end_line": 469,
-      "raw": "`iiGUI/PanelLayout.h`는 주입된 패널 디자인 값으로 도구 모음·목록·푸터의 표시 영역을 검증하고 겹치지 않게 계산한다. macOS arm64 독립 설치 소비자와 LVUI 두 패널의 배치·생성 경로를 창 없이 검사했다.\n"
+      "raw": "`iiGUI/TableHeaderModel.h`와 `NativeTableHeaderView.h`는 주입된 표 데이터와 표시 범위로 열 검증·적중·입력·접근성·그리기 및 위젯 수명을 관리한다. 퇴역 중 실행이 끝난 뒤 프레젠테이션·자식 View·콜백을 해제한다. macOS arm64 독립 설치 소비자와 LVUI 생성·사용자 열·접근성 경로를 창 없이 검사했다.\n"
     },
     {
-      "id": "b000190",
+      "id": "b000186",
       "kind": "blank",
       "start_line": 470,
       "end_line": 470,
       "raw": "\n"
     },
     {
-      "id": "b000191",
+      "id": "b000187",
       "kind": "paragraph",
       "start_line": 471,
       "end_line": 471,
-      "raw": "`iiGUI/NativeHierarchyPanelView.h`는 주입된 계층 목록·도구 모음·푸터의 배치와 수명을 관리한다. 갱신 중 퇴역해도 진행 중인 호출이 끝난 뒤 자식과 컨트롤러를 해제한다. macOS arm64 독립 설치 소비자와 LVUI 계층 패널 생성·행 대리자를 창 없이 검사했다.\n"
+      "raw": "`iiGUI/NativeHierarchyListView.h`는 주입된 계층 원천과 항목을 키별 가상 행으로 조합하고 입력·스크롤·드래그·수명을 관리한다. 퇴역 시 실행 중인 게시와 콜백이 끝난 뒤 원천·아이콘 캐시와 팩터리를 해제한다. 재진입한 최신 원천은 마운트된 키를 유지하며 다음 게시로 반영한다. macOS arm64 독립 설치 소비자와 LVUI 가상화·접근·생성 경로를 창 없이 검사했다.\n"
     },
     {
-      "id": "b000192",
+      "id": "b000188",
       "kind": "blank",
       "start_line": 472,
       "end_line": 472,
       "raw": "\n"
     },
     {
-      "id": "b000193",
+      "id": "b000189",
       "kind": "paragraph",
       "start_line": 473,
       "end_line": 473,
-      "raw": "`iiGUI/NativeListPanelView.h`는 주입된 목록·도구 모음·푸터의 영역과 위젯 수명을 조합한다. 퇴역 시 진행 중인 갱신이 끝난 뒤 자식과 컨트롤러를 반환한다. macOS arm64의 독립 설치 소비자와 LVUI 생성·헤드리스 경로를 검사했다.\n"
+      "raw": "`iiGUI/PanelLayout.h`는 주입된 패널 디자인 값으로 도구 모음·목록·푸터의 표시 영역을 검증하고 겹치지 않게 계산한다. macOS arm64 독립 설치 소비자와 LVUI 두 패널의 배치·생성 경로를 창 없이 검사했다.\n"
     },
     {
-      "id": "b000194",
+      "id": "b000190",
       "kind": "blank",
       "start_line": 474,
       "end_line": 474,
       "raw": "\n"
     },
     {
-      "id": "b000195",
+      "id": "b000191",
       "kind": "paragraph",
       "start_line": 475,
+      "end_line": 475,
+      "raw": "`iiGUI/NativeHierarchyPanelView.h`는 주입된 계층 목록·도구 모음·푸터의 배치와 수명을 관리한다. 갱신 중 퇴역해도 진행 중인 호출이 끝난 뒤 자식과 컨트롤러를 해제한다. macOS arm64 독립 설치 소비자와 LVUI 계층 패널 생성·행 대리자를 창 없이 검사했다.\n"
+    },
+    {
+      "id": "b000192",
+      "kind": "blank",
+      "start_line": 476,
+      "end_line": 476,
+      "raw": "\n"
+    },
+    {
+      "id": "b000193",
+      "kind": "paragraph",
+      "start_line": 477,
+      "end_line": 477,
+      "raw": "`iiGUI/NativeListPanelView.h`는 주입된 목록·도구 모음·푸터의 영역과 위젯 수명을 조합한다. 퇴역 시 진행 중인 갱신이 끝난 뒤 자식과 컨트롤러를 반환한다. macOS arm64의 독립 설치 소비자와 LVUI 생성·헤드리스 경로를 검사했다.\n"
+    },
+    {
+      "id": "b000194",
+      "kind": "blank",
+      "start_line": 478,
       "end_line": 478,
+      "raw": "\n"
+    },
+    {
+      "id": "b000195",
+      "kind": "paragraph",
+      "start_line": 479,
+      "end_line": 482,
       "raw": "`iiGUI/NativeListView.h`는 주입된 키 색인·행 그리기·편집 필드로 가상 행, 입력,\n편집, 드래그와 수명을 관리한다. 리비전 갱신은 표시 구간의 행을 키로 유지하고\n시각 입력이나 행 문맥이 달라진 경우에만 그 위젯을 갱신한다. 퇴역하면 실행 중인\n콜백이 끝난 뒤 원천·행·편집 세션을 반환한다.\n"
     },
     {
       "id": "b000196",
-      "kind": "blank",
-      "start_line": 479,
-      "end_line": 479,
-      "raw": "\n"
-    },
-    {
-      "id": "b000197",
-      "kind": "paragraph",
-      "start_line": 480,
-      "end_line": 480,
-      "raw": "`iiGUI/NativeCodeEditorView.h`는 주입된 코드 문서·편집 세션으로 가시 줄 셰이핑·선택·텍스트 입력·그리기와 수명을 관리한다. 퇴역 중인 입력이 끝나면 조합을 취소하고 문서와 콜백을 반환한다. macOS arm64 독립 설치 소비자와 LVUI 문서·생성·헤드리스 입력 경로를 검사했다.\n"
-    },
-    {
-      "id": "b000198",
-      "kind": "blank",
-      "start_line": 481,
-      "end_line": 481,
-      "raw": "\n"
-    },
-    {
-      "id": "b000199",
-      "kind": "paragraph",
-      "start_line": 482,
-      "end_line": 482,
-      "raw": "`iiGUI/TooltipModel.h`, `TooltipController.h`, `TooltipOutline.h`는 주입된 값으로 툴팁의 기하·시간 상태와 표시 포트 조정·윤곽을 관리한다. 제어기를 명시적으로 퇴역시키면 포트와 콜백을 해제한다. macOS arm64 독립 설치 소비자와 LVUI 툴팁 모델·윤곽·생성 경로를 창 없이 검사했다.\n"
-    },
-    {
-      "id": "b000200",
       "kind": "blank",
       "start_line": 483,
       "end_line": 483,
       "raw": "\n"
     },
     {
-      "id": "b000201",
+      "id": "b000197",
       "kind": "paragraph",
       "start_line": 484,
       "end_line": 484,
-      "raw": "`iiGUI/NativeTooltipPresentationView.h`의 표시 호스트는 주입된 재질·윤곽과 예약 포트를 조합한다. 퇴역 시 예약을 취소하고 재질과 예약 함수 캡처를 해제하며, 갱신 중 퇴역하면 해당 갱신이 끝난 뒤 해제한다. macOS arm64에서 창 없이 기존 표시·생성 검사와 독립 설치 소비자를 통과했다.\n"
+      "raw": "`iiGUI/NativeCodeEditorView.h`는 주입된 코드 문서·편집 세션으로 가시 줄 셰이핑·선택·텍스트 입력·그리기와 수명을 관리한다. 퇴역 중인 입력이 끝나면 조합을 취소하고 문서와 콜백을 반환한다. macOS arm64 독립 설치 소비자와 LVUI 문서·생성·헤드리스 입력 경로를 검사했다.\n"
     },
     {
-      "id": "b000202",
+      "id": "b000198",
       "kind": "blank",
       "start_line": 485,
       "end_line": 485,
       "raw": "\n"
     },
     {
-      "id": "b000203",
+      "id": "b000199",
       "kind": "paragraph",
       "start_line": 486,
       "end_line": 486,
-      "raw": "`iiGUI/TooltipScheduler.h`, `NativeTooltipTargetView.h`, `NativeTooltipView.h`는 Core 이벤트 루프 기한 예약, 대상 위젯 관찰, 툴팁 조립을 담당한다. 앱이 모델과 표시 정책을 주입하며 대상 변경·재진입·취소와 오래된 알림 차단을 유지한다. macOS arm64에서 창 없이 기존 툴팁 통합 검사와 독립 설치 소비자를 통과했다.\n"
+      "raw": "`iiGUI/TooltipModel.h`, `TooltipController.h`, `TooltipOutline.h`는 주입된 값으로 툴팁의 기하·시간 상태와 표시 포트 조정·윤곽을 관리한다. 제어기를 명시적으로 퇴역시키면 포트와 콜백을 해제한다. macOS arm64 독립 설치 소비자와 LVUI 툴팁 모델·윤곽·생성 경로를 창 없이 검사했다.\n"
     },
     {
-      "id": "b000204",
+      "id": "b000200",
       "kind": "blank",
       "start_line": 487,
       "end_line": 487,
       "raw": "\n"
     },
     {
-      "id": "b000205",
+      "id": "b000201",
       "kind": "paragraph",
       "start_line": 488,
       "end_line": 488,
-      "raw": "`iiGUI/NativeTableView.h`의 `BasicNativeTable`은 데이터 계약을 주입받아 표시 영역의 표 그리기, 입력, 선택, 편집, 클립보드, 접근성 및 사용자 정의 셀을 처리한다. macOS arm64에서 LVUI 표 통합 검사와 독립 설치 소비자를 창 없이 검사했다.\n"
+      "raw": "`iiGUI/NativeTooltipPresentationView.h`의 표시 호스트는 주입된 재질·윤곽과 예약 포트를 조합한다. 퇴역 시 예약을 취소하고 재질과 예약 함수 캡처를 해제하며, 갱신 중 퇴역하면 해당 갱신이 끝난 뒤 해제한다. macOS arm64에서 창 없이 기존 표시·생성 검사와 독립 설치 소비자를 통과했다.\n"
     },
     {
-      "id": "b000206",
+      "id": "b000202",
       "kind": "blank",
       "start_line": 489,
       "end_line": 489,
       "raw": "\n"
     },
     {
-      "id": "b000207",
+      "id": "b000203",
       "kind": "paragraph",
       "start_line": 490,
       "end_line": 490,
-      "raw": "`iiGUI/NativeListItemCompositeView.h`는 주입된 컨트롤을 조합해 복합 목록의 입력·그리기와 사용자 정의 뷰 문맥을 처리한다. `ListItemDetailActionsLayout.h`, `ListItemDetailControlsLayout.h`, `ListItemTaskLayout.h`, `ListItemPreviewRowLayout.h`, `ListItemFormLayout.h`, `ListItemQuantityLayout.h`는 각각 배치와 수량 상태를 제공한다. 두 생성 화면을 한 번에 포함하는 컴파일 검사도 제공한다.\n"
+      "raw": "`iiGUI/TooltipScheduler.h`, `NativeTooltipTargetView.h`, `NativeTooltipView.h`는 Core 이벤트 루프 기한 예약, 대상 위젯 관찰, 툴팁 조립을 담당한다. 앱이 모델과 표시 정책을 주입하며 대상 변경·재진입·취소와 오래된 알림 차단을 유지한다. macOS arm64에서 창 없이 기존 툴팁 통합 검사와 독립 설치 소비자를 통과했다.\n"
     },
     {
-      "id": "b000208",
+      "id": "b000204",
       "kind": "blank",
       "start_line": 491,
       "end_line": 491,
       "raw": "\n"
     },
     {
-      "id": "b000209",
+      "id": "b000205",
       "kind": "paragraph",
       "start_line": 492,
+      "end_line": 492,
+      "raw": "`iiGUI/NativeTableView.h`의 `BasicNativeTable`은 데이터 계약을 주입받아 표시 영역의 표 그리기, 입력, 선택, 편집, 클립보드, 접근성 및 사용자 정의 셀을 처리한다. macOS arm64에서 LVUI 표 통합 검사와 독립 설치 소비자를 창 없이 검사했다.\n"
+    },
+    {
+      "id": "b000206",
+      "kind": "blank",
+      "start_line": 493,
+      "end_line": 493,
+      "raw": "\n"
+    },
+    {
+      "id": "b000207",
+      "kind": "paragraph",
+      "start_line": 494,
+      "end_line": 494,
+      "raw": "`iiGUI/NativeListItemCompositeView.h`는 주입된 컨트롤을 조합해 복합 목록의 입력·그리기와 사용자 정의 뷰 문맥을 처리한다. `ListItemDetailActionsLayout.h`, `ListItemDetailControlsLayout.h`, `ListItemTaskLayout.h`, `ListItemPreviewRowLayout.h`, `ListItemFormLayout.h`, `ListItemQuantityLayout.h`는 각각 배치와 수량 상태를 제공한다. 두 생성 화면을 한 번에 포함하는 컴파일 검사도 제공한다.\n"
+    },
+    {
+      "id": "b000208",
+      "kind": "blank",
+      "start_line": 495,
       "end_line": 495,
+      "raw": "\n"
+    },
+    {
+      "id": "b000209",
+      "kind": "paragraph",
+      "start_line": 496,
+      "end_line": 499,
       "raw": "`iiGUI/ListViewport.h`와 `iiGUI/ListDrag.h`는 주입된 불변 행과 키 색인을 공유해\n가시 범위와 드래그 후보를 계산한다. 높이가 일정한 목록은 위치를 산술로 계산한다.\n가변 높이는 측정된 행의 누적 높이와 이진 탐색을 사용한다. 스크롤·선택·편집·드래그가\n전체 행 벡터를 다시 생성할 필요가 없다.\n"
     },
     {
       "id": "b000210",
-      "kind": "blank",
-      "start_line": 496,
-      "end_line": 496,
-      "raw": "\n"
-    },
-    {
-      "id": "b000211",
-      "kind": "paragraph",
-      "start_line": 497,
-      "end_line": 497,
-      "raw": "`iiGUI/HierarchyViewport.h`와 `iiGUI/HierarchyDrag.h`는 주입된 불변 계층 투영을 가상화하고 리비전을 검사하는 드래그 후보를 계산한다. macOS arm64에서 계층 모델·호스트·생성 경로와 독립 설치 소비자를 창 없이 검사했다.\n"
-    },
-    {
-      "id": "b000212",
-      "kind": "blank",
-      "start_line": 498,
-      "end_line": 498,
-      "raw": "\n"
-    },
-    {
-      "id": "b000213",
-      "kind": "paragraph",
-      "start_line": 499,
-      "end_line": 499,
-      "raw": "`iiGUI/TableViewport.h`는 불변 표 스냅샷에서 행·열 누적 위치와 병합 셀의 보이는 범위를 계산한다. 표 헤더와 본문은 같은 교체 가능한 뷰포트 구현을 사용한다.\n"
-    },
-    {
-      "id": "b000214",
       "kind": "blank",
       "start_line": 500,
       "end_line": 500,
       "raw": "\n"
     },
     {
-      "id": "b000215",
+      "id": "b000211",
       "kind": "paragraph",
       "start_line": 501,
       "end_line": 501,
-      "raw": "`iiGUI/ListItemMenuModel.h`는 주입된 메뉴 항목의 중첩·텍스트·아이콘 한도를 검증한다.\n"
+      "raw": "`iiGUI/HierarchyViewport.h`와 `iiGUI/HierarchyDrag.h`는 주입된 불변 계층 투영을 가상화하고 리비전을 검사하는 드래그 후보를 계산한다. macOS arm64에서 계층 모델·호스트·생성 경로와 독립 설치 소비자를 창 없이 검사했다.\n"
     },
     {
-      "id": "b000216",
+      "id": "b000212",
       "kind": "blank",
       "start_line": 502,
       "end_line": 502,
       "raw": "\n"
     },
     {
-      "id": "b000217",
+      "id": "b000213",
       "kind": "paragraph",
       "start_line": 503,
       "end_line": 503,
-      "raw": "`iiGUI/CollectionNavigation.h`와 `iiGUI/VirtualViewport.h`는 주입된 키·상태 계약으로 컬렉션 선택과 포커스 및 가상 뷰포트의 이벤트 기반 상태를 관리한다. 화면 밖 선택 보존과 위젯 퇴역 시 수명 경계를 유지한다.\n"
+      "raw": "`iiGUI/TableViewport.h`는 불변 표 스냅샷에서 행·열 누적 위치와 병합 셀의 보이는 범위를 계산한다. 표 헤더와 본문은 같은 교체 가능한 뷰포트 구현을 사용한다.\n"
     },
     {
-      "id": "b000218",
+      "id": "b000214",
       "kind": "blank",
       "start_line": 504,
       "end_line": 504,
       "raw": "\n"
     },
     {
-      "id": "b000219",
+      "id": "b000215",
       "kind": "paragraph",
       "start_line": 505,
       "end_line": 505,
-      "raw": "`iiGUI/VirtualCollectionPlanner.h`, `iiGUI/VirtualMeasurements.h`, `iiGUI/VirtualLineIndex.h`는 주입된 컬렉션의 표시 셀 배치와 가변 행 높이·누적 위치를 계산한다. 키별 원천과 값 형식은 앱이 제공한다. 동일한 측정치는 다시 알리지 않으며 낡은 세대와 퇴역 후 결과를 무시한다.\n"
+      "raw": "`iiGUI/ListItemMenuModel.h`는 주입된 메뉴 항목의 중첩·텍스트·아이콘 한도를 검증한다.\n"
     },
     {
-      "id": "b000220",
+      "id": "b000216",
       "kind": "blank",
       "start_line": 506,
       "end_line": 506,
       "raw": "\n"
     },
     {
-      "id": "b000221",
+      "id": "b000217",
       "kind": "paragraph",
       "start_line": 507,
       "end_line": 507,
-      "raw": "`iiGUI/CodeViewport.h`는 주입된 불변 문서에서 실제 보이는 줄과 열만 읽는다. 읽기 범위와 바이트 예산을 제한하고 유니코드 스칼라 경계를 보존하며 코드 편집기 호스트가 이 계산을 직접 사용한다.\n"
+      "raw": "`iiGUI/CollectionNavigation.h`와 `iiGUI/VirtualViewport.h`는 주입된 키·상태 계약으로 컬렉션 선택과 포커스 및 가상 뷰포트의 이벤트 기반 상태를 관리한다. 화면 밖 선택 보존과 위젯 퇴역 시 수명 경계를 유지한다.\n"
     },
     {
-      "id": "b000222",
+      "id": "b000218",
       "kind": "blank",
       "start_line": 508,
       "end_line": 508,
       "raw": "\n"
     },
     {
-      "id": "b000223",
+      "id": "b000219",
       "kind": "paragraph",
       "start_line": 509,
       "end_line": 509,
-      "raw": "`iiGUI/FocusRing.h`와 `iiGUI/NativeFocusRingView.h`는 포커스 윤곽의 유효성, 기하, 선형 색 변환, 상태 전환과 위젯 수명을 소유한다. 앱이 색과 모션을 주입하며 전환 중에만 프레임을 요청한다. 잘못된 입력은 기존 상태를 보존한다.\n"
+      "raw": "`iiGUI/VirtualCollectionPlanner.h`, `iiGUI/VirtualMeasurements.h`, `iiGUI/VirtualLineIndex.h`는 주입된 컬렉션의 표시 셀 배치와 가변 행 높이·누적 위치를 계산한다. 키별 원천과 값 형식은 앱이 제공한다. 동일한 측정치는 다시 알리지 않으며 낡은 세대와 퇴역 후 결과를 무시한다.\n"
     },
     {
-      "id": "b000224",
+      "id": "b000220",
       "kind": "blank",
       "start_line": 510,
       "end_line": 510,
       "raw": "\n"
     },
     {
-      "id": "b000225",
+      "id": "b000221",
       "kind": "paragraph",
       "start_line": 511,
+      "end_line": 511,
+      "raw": "`iiGUI/CodeViewport.h`는 주입된 불변 문서에서 실제 보이는 줄과 열만 읽는다. 읽기 범위와 바이트 예산을 제한하고 유니코드 스칼라 경계를 보존하며 코드 편집기 호스트가 이 계산을 직접 사용한다.\n"
+    },
+    {
+      "id": "b000222",
+      "kind": "blank",
+      "start_line": 512,
       "end_line": 512,
+      "raw": "\n"
+    },
+    {
+      "id": "b000223",
+      "kind": "paragraph",
+      "start_line": 513,
+      "end_line": 513,
+      "raw": "`iiGUI/FocusRing.h`와 `iiGUI/NativeFocusRingView.h`는 포커스 윤곽의 유효성, 기하, 선형 색 변환, 상태 전환과 위젯 수명을 소유한다. 앱이 색과 모션을 주입하며 전환 중에만 프레임을 요청한다. 잘못된 입력은 기존 상태를 보존한다.\n"
+    },
+    {
+      "id": "b000224",
+      "kind": "blank",
+      "start_line": 514,
+      "end_line": 514,
+      "raw": "\n"
+    },
+    {
+      "id": "b000225",
+      "kind": "paragraph",
+      "start_line": 515,
+      "end_line": 516,
       "raw": "`iiGUI/MobileTabPainter.h`와 `iiGUI/NativeMobileTabView.h`는 독립 모바일 탭의 그리기·입력·배지·선택 모션을 소유하며 기존 모바일 탐색 막대와 그리기 계산을 공유한다. 입력 검증 실패는 기존 상태를 보존하고, 시스템 모션 설정과 위젯 퇴역을 반영해 불필요한 프레임과 참조를 해제한다.\n아이콘 조회 중 발생한 재진입과 퇴역은 리비전과 수명 확인으로 처리하므로 오래된 결과가 최신 입력을 덮어쓰지 않는다.\n"
     },
     {
       "id": "b000226",
-      "kind": "blank",
-      "start_line": 513,
-      "end_line": 513,
-      "raw": "\n"
-    },
-    {
-      "id": "b000227",
-      "kind": "paragraph",
-      "start_line": 514,
-      "end_line": 514,
-      "raw": "`iiGUI/WindowNoiseTexture.h`와 `iiGUI/NativeWindowNoiseTextureView.h`는 256×256의 결정적 노이즈 텍스처와 보관형 이미지 타일을 제공한다. 색·노이즈·블러·그레인이 바뀔 때만 CPU에서 타일을 다시 만들고 크기만 바뀌면 재사용한다. 블러는 반복 경계가 있는 세 차례의 선형 시간 상자 필터로 근사한다. 통상적인 화면에서는 그레인을 장치 픽셀에 맞추고 매우 큰 뷰포트에서는 그리기 명령 수를 제한한다. 실제 화면의 GPU 합성은 호스트 렌더러에 달려 있으며 실기기 실행으로 확인하지 않았다.\n"
-    },
-    {
-      "id": "b000228",
-      "kind": "blank",
-      "start_line": 515,
-      "end_line": 515,
-      "raw": "\n"
-    },
-    {
-      "id": "b000229",
-      "kind": "paragraph",
-      "start_line": 516,
-      "end_line": 516,
-      "raw": "`iiGUI/NativeWheelScrollGuard.h`는 자신 안의 스크롤 뷰에 정규화된 휠을 전달한다. 경계에서 이벤트를 소비할지 상위 스크롤로 넘길지를 설정할 수 있으며 비활성화 시 기본 스크롤 경로를 유지한다. 대상을 바꾸거나 퇴역한 뒤 오래된 관찰 결과는 보내지 않는다.\n"
-    },
-    {
-      "id": "b000230",
       "kind": "blank",
       "start_line": 517,
       "end_line": 517,
       "raw": "\n"
     },
     {
-      "id": "b000231",
+      "id": "b000227",
       "kind": "paragraph",
       "start_line": 518,
-      "end_line": 520,
-      "raw": "경고창 모델은 콘텐츠와 액션 사이에 별도 구분선의 위치·너비·두께를 계산한다.\n두 액션과 단일 액션은 콘텐츠 좌우 여백에 맞추고 세 액션은 전체 폭을 사용한다.\n구분선의 색상과 두께는 호출자가 제공하며 카드 테두리의 두께와 독립적이다.\n"
+      "end_line": 518,
+      "raw": "`iiGUI/WindowNoiseTexture.h`와 `iiGUI/NativeWindowNoiseTextureView.h`는 256×256의 결정적 노이즈 텍스처와 보관형 이미지 타일을 제공한다. 색·노이즈·블러·그레인이 바뀔 때만 CPU에서 타일을 다시 만들고 크기만 바뀌면 재사용한다. 블러는 반복 경계가 있는 세 차례의 선형 시간 상자 필터로 근사한다. 통상적인 화면에서는 그레인을 장치 픽셀에 맞추고 매우 큰 뷰포트에서는 그리기 명령 수를 제한한다. 실제 화면의 GPU 합성은 호스트 렌더러에 달려 있으며 실기기 실행으로 확인하지 않았다.\n"
     },
     {
-      "id": "b000232",
+      "id": "b000228",
+      "kind": "blank",
+      "start_line": 519,
+      "end_line": 519,
+      "raw": "\n"
+    },
+    {
+      "id": "b000229",
+      "kind": "paragraph",
+      "start_line": 520,
+      "end_line": 520,
+      "raw": "`iiGUI/NativeWheelScrollGuard.h`는 자신 안의 스크롤 뷰에 정규화된 휠을 전달한다. 경계에서 이벤트를 소비할지 상위 스크롤로 넘길지를 설정할 수 있으며 비활성화 시 기본 스크롤 경로를 유지한다. 대상을 바꾸거나 퇴역한 뒤 오래된 관찰 결과는 보내지 않는다.\n"
+    },
+    {
+      "id": "b000230",
       "kind": "blank",
       "start_line": 521,
       "end_line": 521,
       "raw": "\n"
     },
     {
-      "kind": "heading",
-      "start_line": 522,
-      "end_line": 522,
-      "raw": "## 2026-12-11 표와 컬렉션의 선택적 입력 정책\n",
-      "level": 2,
-      "title": "2026-12-11 표와 컬렉션의 선택적 입력 정책",
-      "id": "b000233"
-    },
-    {
-      "id": "b000234",
-      "kind": "blank",
-      "start_line": 523,
-      "end_line": 523,
-      "raw": "\n"
-    },
-    {
+      "id": "b000231",
       "kind": "paragraph",
-      "start_line": 524,
+      "start_line": 522,
       "end_line": 524,
-      "raw": "`BasicNativeTable`은 정책이 제공한 행 활성화 콜백이 있고 표가 읽기 전용일 때 더블 클릭, Enter와 접근성 활성화를 행 키로 전달한다. 클릭 쌍의 행·장치·원천 리비전·거리·릴리스 상태를 검증하며 콜백이 위젯을 퇴역할 수 있음을 고려한다. 콜백이 없거나 표가 편집 가능하면 기존 입력 동작을 유지한다.\n",
-      "id": "b000235"
+      "raw": "경고창 모델은 콘텐츠와 액션 사이에 별도 구분선의 위치·너비·두께를 계산한다.\n두 액션과 단일 액션은 콘텐츠 좌우 여백에 맞추고 세 액션은 전체 폭을 사용한다.\n구분선의 색상과 두께는 호출자가 제공하며 카드 테두리의 두께와 독립적이다.\n"
     },
     {
-      "id": "b000236",
+      "id": "b000232",
       "kind": "blank",
       "start_line": 525,
       "end_line": 525,
       "raw": "\n"
     },
     {
-      "kind": "paragraph",
+      "id": "b000233",
+      "kind": "heading",
       "start_line": 526,
       "end_line": 526,
-      "raw": "`BasicCollectionWidgetNavigation::toggle_on_space`의 기본값은 켜짐이다. 끄면 스페이스바 선택 토글을 수행하지 않고 입력을 상위 위젯에 넘겨 앱이 그 키를 사용할 수 있다. 표와 컬렉션 경로는 LVUI의 합성 입력·생성 코드 검사로 확인했으며 실제 운영체제 창에서의 입력은 확인하지 않았다.\n",
-      "id": "b000237"
+      "raw": "## 2026-12-11 표와 컬렉션의 선택적 입력 정책\n",
+      "level": 2,
+      "title": "2026-12-11 표와 컬렉션의 선택적 입력 정책"
     },
     {
-      "id": "b000238",
+      "id": "b000234",
       "kind": "blank",
       "start_line": 527,
       "end_line": 527,
       "raw": "\n"
     },
     {
-      "kind": "heading",
+      "id": "b000235",
+      "kind": "paragraph",
       "start_line": 528,
       "end_line": 528,
-      "raw": "## 작성·변경 기록\n",
-      "level": 2,
-      "title": "작성·변경 기록",
-      "id": "b000239"
+      "raw": "`BasicNativeTable`은 정책이 제공한 행 활성화 콜백이 있고 표가 읽기 전용일 때 더블 클릭, Enter와 접근성 활성화를 행 키로 전달한다. 클릭 쌍의 행·장치·원천 리비전·거리·릴리스 상태를 검증하며 콜백이 위젯을 퇴역할 수 있음을 고려한다. 콜백이 없거나 표가 편집 가능하면 기존 입력 동작을 유지한다.\n"
     },
     {
-      "id": "b000240",
+      "id": "b000236",
       "kind": "blank",
       "start_line": 529,
       "end_line": 529,
       "raw": "\n"
     },
     {
-      "kind": "list",
+      "id": "b000237",
+      "kind": "paragraph",
       "start_line": 530,
       "end_line": 530,
+      "raw": "`BasicCollectionWidgetNavigation::toggle_on_space`의 기본값은 켜짐이다. 끄면 스페이스바 선택 토글을 수행하지 않고 입력을 상위 위젯에 넘겨 앱이 그 키를 사용할 수 있다. 표와 컬렉션 경로는 LVUI의 합성 입력·생성 코드 검사로 확인했으며 실제 운영체제 창에서의 입력은 확인하지 않았다.\n"
+    },
+    {
+      "id": "b000238",
+      "kind": "blank",
+      "start_line": 531,
+      "end_line": 531,
+      "raw": "\n"
+    },
+    {
+      "id": "b000239",
+      "kind": "heading",
+      "start_line": 532,
+      "end_line": 532,
+      "raw": "## 작성·변경 기록\n",
+      "level": 2,
+      "title": "작성·변경 기록"
+    },
+    {
+      "id": "b000240",
+      "kind": "blank",
+      "start_line": 533,
+      "end_line": 533,
+      "raw": "\n"
+    },
+    {
+      "id": "b000241",
+      "kind": "list",
+      "start_line": 534,
+      "end_line": 534,
       "raw": "- 변경: Codex | 2026-12-11T09:31:36+09:00 | Storage 복원에 필요한 표·컬렉션 입력 계약과 검증 범위 기록\n",
       "items": [
         {
@@ -1725,29 +1726,86 @@
           "text": "변경: Codex | 2026-12-11T09:31:36+09:00 | Storage 복원에 필요한 표·컬렉션 입력 계약과 검증 범위 기록",
           "checked": null
         }
-      ],
-      "id": "b000241"
+      ]
     },
     {
       "id": "b000242",
       "kind": "blank",
-      "start_line": 531,
-      "end_line": 531,
+      "start_line": 535,
+      "end_line": 535,
       "raw": "\n"
     },
     {
+      "id": "b000243",
       "kind": "thematic_break",
-      "start_line": 532,
-      "end_line": 532,
-      "raw": "---\n",
-      "id": "b000243"
+      "start_line": 536,
+      "end_line": 536,
+      "raw": "---\n"
     },
     {
+      "id": "b000244",
       "kind": "paragraph",
-      "start_line": 533,
-      "end_line": 533,
-      "raw": "수정: Codex (OpenAI Codex) · 2026-12-11 09:31 KST · 표·컬렉션 입력 계약 추가\n",
-      "id": "b000244"
+      "start_line": 537,
+      "end_line": 537,
+      "raw": "수정: Codex (OpenAI Codex) · 2026-12-11 09:31 KST · 표·컬렉션 입력 계약 추가\n"
+    },
+    {
+      "id": "b000245",
+      "kind": "blank",
+      "start_line": 538,
+      "end_line": 538,
+      "raw": "\n"
+    },
+    {
+      "id": "b000246",
+      "kind": "thematic_break",
+      "start_line": 539,
+      "end_line": 539,
+      "raw": "---\n"
+    },
+    {
+      "id": "b000247",
+      "kind": "paragraph",
+      "start_line": 540,
+      "end_line": 540,
+      "raw": "수정: Codex (GPT-6) · 2026-12-21 16:14 KST · 드롭다운 디자인 자산 주입과 포커스 경계 기록\n"
+    },
+    {
+      "id": "b000248",
+      "kind": "blank",
+      "start_line": 541,
+      "end_line": 541,
+      "raw": "\n"
+    },
+    {
+      "id": "b000249",
+      "kind": "heading",
+      "start_line": 542,
+      "end_line": 542,
+      "raw": "## 작성·변경 기록\n",
+      "level": 2,
+      "title": "작성·변경 기록"
+    },
+    {
+      "id": "b000250",
+      "kind": "blank",
+      "start_line": 543,
+      "end_line": 543,
+      "raw": "\n"
+    },
+    {
+      "id": "b000251",
+      "kind": "list",
+      "start_line": 544,
+      "end_line": 544,
+      "raw": "- 변경: Codex | 2026-12-21T16:14:56+09:00 | 드롭다운의 선택적 자산 정책, 캐시 및 포커스 테두리 계약을 기록한다.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-21T16:14:56+09:00 | 드롭다운의 선택적 자산 정책, 캐시 및 포커스 테두리 계약을 기록한다.",
+          "checked": null
+        }
+      ]
     }
   ],
   "outline": [
@@ -1789,7 +1847,7 @@
       "level": 2,
       "title": "2026-12-11 표와 컬렉션의 선택적 입력 정책",
       "anchor": "2026-12-11-표와-컬렉션의-선택적-입력-정책",
-      "start_line": 522
+      "start_line": 526
     },
     {
       "block_id": "b000239",
@@ -1797,7 +1855,15 @@
       "level": 2,
       "title": "작성·변경 기록",
       "anchor": "작성변경-기록",
-      "start_line": 528
+      "start_line": 532
+    },
+    {
+      "block_id": "b000249",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "anchor": "작성변경-기록-1",
+      "start_line": 542
     }
   ],
   "indexes": {
@@ -1894,13 +1960,6 @@
         "context": "paragraph"
       },
       {
-        "block_id": "b000035",
-        "line": 99,
-        "text": "기존 상태를 보존한다. LVUI 토큰과 기존 이벤트 계약은 현재 LVUI 정책 어댑터가",
-        "basis": "lexical_match",
-        "context": "paragraph"
-      },
-      {
         "block_id": "b000039",
         "line": 121,
         "text": "명령이 설정을 바꾸거나 화면을 폐기하면 이전 슬롯의 후속 콜백을 전달하지 않는다.",
@@ -1908,30 +1967,9 @@
         "context": "paragraph"
       },
       {
-        "block_id": "b000039",
-        "line": 123,
-        "text": "제거했고 목록과 계층 패널도 같은 iiGUI 모델로 검증한다. 정책 어댑터의 iiGUI",
-        "basis": "lexical_match",
-        "context": "paragraph"
-      },
-      {
         "block_id": "b000041",
         "line": 134,
         "text": "설정이 재진입하면 이전 배치의 나머지 슬롯을 적용하지 않는다. 단독 LVUI 선언은 생성된 앱이 iiGUI를 직접",
-        "basis": "lexical_match",
-        "context": "paragraph"
-      },
-      {
-        "block_id": "b000041",
-        "line": 136,
-        "text": "같은 iiGUI 모델로 검증한다. 목록 패널용 정책 어댑터의 iiGUI 직접 참조는 아직 남아 있다. macOS arm64에서",
-        "basis": "lexical_match",
-        "context": "paragraph"
-      },
-      {
-        "block_id": "b000043",
-        "line": 145,
-        "text": "후보는 현재 이미지를 보존한다. LVUI의 기존 아이콘 위젯 헤더는 제거했고 생성된 앱이 디자인 자산을",
         "basis": "lexical_match",
         "context": "paragraph"
       },
@@ -1971,135 +2009,100 @@
         "context": "paragraph"
       },
       {
+        "block_id": "b000079",
+        "line": 268,
+        "text": "바깥에 그리며 부모의 클리핑을 따른다. iiGUI는 LVUI 자산을 직접 참조하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
         "block_id": "b000083",
-        "line": 280,
+        "line": 284,
         "text": "모델은 특정 디자인 시스템의 자산을 전제하지 않는다. 잘못된 구성은 기존 상태를",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
-        "block_id": "b000085",
-        "line": 289,
-        "text": "후보는 기존 뷰를 보존한다. macOS arm64에서 독립 설치 소비자와 LVUI 생성 뷰의",
-        "basis": "lexical_match",
-        "context": "paragraph"
-      },
-      {
-        "block_id": "b000087",
-        "line": 293,
-        "text": "변환하며 알파는 유지한다. 입력 채널의 유효성은 호출자가 검증한다. 패널과 목록이",
-        "basis": "lexical_match",
-        "context": "paragraph"
-      },
-      {
-        "block_id": "b000093",
-        "line": 310,
-        "text": "잘못된 기하는 기존 캐시를 보존한다. 현재 래스터 생성은 CPU에서 수행하며 실제",
-        "basis": "lexical_match",
-        "context": "paragraph"
-      },
-      {
         "block_id": "b000105",
-        "line": 343,
+        "line": 347,
         "text": "자식 변경은 이전 값을 복원하며, 재진입과 퇴역을 처리하고 동일 설정은 갱신하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
-        "block_id": "b000109",
-        "line": 354,
-        "text": "기존 설정을 보존한다. macOS arm64의 독립 설치 소비자 및 LVUI 메뉴 조합을",
-        "basis": "lexical_match",
-        "context": "paragraph"
-      },
-      {
         "block_id": "b000123",
-        "line": 391,
+        "line": 395,
         "text": "퇴역된 갱신은 게시하지 않는다. 기존 표면 기능 검사도 iiGUI에 유지한다. macOS",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000125",
-        "line": 396,
+        "line": 400,
         "text": "참조를 해제하며 늦은 게시 콜백은 다시 연결하지 않는다. macOS arm64 독립 설치",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000135",
-        "line": 412,
+        "line": 416,
         "text": "`iiGUI/NativeEditorCanvasView.h`는 문서 영역 질의, 불변 그리기 스냅샷, 펜·스크롤 입력과 취소 수명을 소유한다. 변경이 없으면 재질의하지 않는다. macOS arm64에서 LVUI NativeView 연결과 독립 소비자를 창 없이 검사했다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000137",
-        "line": 414,
+        "line": 418,
         "text": "`iiGUI/NativeEditorTimelineView.h`는 가시 구간 질의, 장면·재생선 갱신, 입력과 드래그 중에만 필요한 프레임을 관리한다. 팔레트는 주입되며 색상만 바뀔 때 데이터를 재질의하지 않는다. macOS arm64에서 LVUI 토큰과 NativeView 연결, 독립 소비자를 창 없이 검사했다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000139",
-        "line": 419,
+        "line": 423,
         "text": "`iiGUI/DocumentLayout.h`는 앱이 주입한 문서 구조로 배치, 텍스트 측정과 그리기 프레임을 생성한다. 문서와 레이아웃 정책은 iiGUI가 소유하지 않으며 임시 문서에 대한 비소유 뷰 생성을 금지한다. macOS arm64 독립 소비자와 LVUI 문서 배치·오류 경로를 창 없이 검사했다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000143",
-        "line": 423,
+        "line": 427,
         "text": "`iiGUI/ColorSurfaceModel.h`와 `NativeColorSurfaceView.h`는 색상 표면의 검증·좌표·입력·그리기와 수명을 담당한다. 앱의 원천 리비전이 그대로면 래스터를 재요청하지 않고 폐기 중 조회는 게시하지 않는다. macOS arm64에서 LVUI 색상 세션과 생성 코드, 독립 설치 소비자를 창 없이 검사했다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000149",
-        "line": 429,
+        "line": 433,
         "text": "`iiGUI/CardModel.h`와 `NativeCardView.h`는 카드 상태·배치·선택·입력·그리기와 슬롯 수명을 소유한다. 앱은 디자인 값과 기본 라벨·아이콘 원천을 주입한다. 같은 입력은 재처리하지 않으며 조회 중 새 요청이나 퇴역이 발생하면 오래된 결과를 게시하지 않는다. macOS arm64의 독립 설치 소비자와 LVUI 카드·슬롯 경로를 창 없이 검사했다. 실제 운영체제 표시와 GPU는 검사하지 않았다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000161",
-        "line": 441,
+        "line": 445,
         "text": "`iiGUI/NativeTextEditorView.h`는 주입된 입력 필드를 조합하고 최소 높이를 적용한다. 필드의 텍스트·입력·퇴역을 재사용하며 iiGUI는 LVUI에 의존하지 않는다. macOS arm64 독립 설치 소비자와 LVUI 생성·스크롤 경로를 창 없이 검사했다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000163",
-        "line": 443,
+        "line": 447,
         "text": "`iiGUI/SliderModel.h`와 `iiGUI/NativeSliderView.h`는 슬라이더의 범위·스냅·배치·입력·접근성·그리기·모션 및 퇴역을 제공한다. 디자인 값과 아이콘 공급은 정책으로 주입하며 iiGUI는 LVUI에 의존하지 않는다. 프레임은 진행 중인 모션에만 요청한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000165",
-        "line": 445,
+        "line": 449,
         "text": "`iiGUI/NativeSearchFieldView.h`는 입력 필드·아이콘·재질을 조합하고 배치·입력·그리기·수명을 관리한다. 정책과 실제 필드 구현은 앱이 주입하며 iiGUI는 LVUI를 참조하지 않는다. 퇴역 시 편집 콜백과 재질 래스터 자원을 해제한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000177",
-        "line": 457,
+        "line": 461,
         "text": "`iiGUI/ColorPickerLayout.h`는 앱이 주입한 디자인 치수를 사용해 선택기 배치를 계산한다. `iiGUI/NativeColorPickerView.h`는 표면·채널·값·버튼을 조합하고 세션·콜백·취소 수명을 관리한다. iiGUI는 LVUI나 색상 SDK에 의존하지 않는다.",
-        "basis": "lexical_match",
-        "context": "paragraph"
-      },
-      {
-        "block_id": "b000215",
-        "line": 501,
-        "text": "`iiGUI/ListItemMenuModel.h`는 주입된 메뉴 항목의 중첩·텍스트·아이콘 한도를 검증한다.",
-        "basis": "lexical_match",
-        "context": "paragraph"
-      },
-      {
-        "block_id": "b000223",
-        "line": 509,
-        "text": "`iiGUI/FocusRing.h`와 `iiGUI/NativeFocusRingView.h`는 포커스 윤곽의 유효성, 기하, 선형 색 변환, 상태 전환과 위젯 수명을 소유한다. 앱이 색과 모션을 주입하며 전환 중에만 프레임을 요청한다. 잘못된 입력은 기존 상태를 보존한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       }
@@ -2145,7 +2148,7 @@
     "tables": []
   },
   "provenance": {
-    "generator": "codex-document-projection",
+    "generator": "workspace-docs",
     "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true

@@ -1,6 +1,7 @@
 #pragma once
 #include <iiGUI/NativeWidgets.h>
 #include <iiGUI/Presentation.h>
+#include <stdexcept>
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #endif
@@ -9,6 +10,16 @@ namespace ii::gui::detail {
 #if defined(__linux__)
 struct X11WidgetParent final {void* display=nullptr;std::uintptr_t window=0;std::function<double()> scale;};
 #endif
+// A native void callback has no result channel. A bounded queue refusing
+// this event is recoverable. Never replay a possibly committed action or
+// turn backpressure into a host teardown. Preserve faults with a cause and
+// all other errors. Result-returning callers still see the original error.
+inline void finish_native_input(const core::Result<void>& result) {
+    if (result) return;
+    const auto& error=result.error();
+    if (error.code==core::ErrorCode::full && !error.cause) return;
+    throw std::runtime_error(error.message);
+}
 // One OS input/presentation surface for an entire C++ widget tree. No OS
 // control, layout engine, hit test or control action is used for any widget.
 struct WidgetSurfaceCallbacks final {

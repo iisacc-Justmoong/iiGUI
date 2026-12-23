@@ -1,0 +1,17 @@
+# Same-version Core packages have shipped incompatible TaskToken layouts.
+# Record the declaration used by the imported runtime, independent of prefix.
+function(iigui_core_execution_signature output)
+    get_target_property(_roots iiSDKCore::iiSDKCore INTERFACE_INCLUDE_DIRECTORIES)
+    foreach(_root IN LISTS _roots)
+        set(_header "${_root}/iiSDKCore/Runtime/Execution.h")
+        if(EXISTS "${_header}")
+            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_header}")
+            file(READ "${_header}" _text)
+            string(REPLACE "\r\n" "\n" _text "${_text}")
+            string(SHA256 _signature "${_text}")
+            set(${output} "${_signature}" PARENT_SCOPE)
+            return()
+        endif()
+    endforeach()
+    message(FATAL_ERROR "Cannot verify iiSDKCore Runtime ABI: missing iiSDKCore/Runtime/Execution.h")
+endfunction()

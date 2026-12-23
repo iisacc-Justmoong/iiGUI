@@ -194,7 +194,7 @@ struct Host::Impl final {
     void drain(double frame_time){guard([&]{
         if(failure||close_pending){defer_close();return;}
         if(resize_pending){resize_pending=false;resize();}
-        if(events.take_overflow()||surface.accessibility_overflow.exchange(false,std::memory_order_acq_rel)||surface.text_overflow.exchange(false,std::memory_order_acq_rel)){failure=core::Error{core::ErrorCode::full,"Browser event admission failed"};defer_close();return;}
+        if(events.take_failure()||surface.accessibility_overflow.exchange(false,std::memory_order_acq_rel)||surface.text_overflow.exchange(false,std::memory_order_acq_rel)){failure=core::Error{core::ErrorCode::full,"Browser event admission failed"};defer_close();return;}
         while(auto browser_event=events.pop()){
             switch(browser_event->kind){
             case detail::WebHostEventKind::resize:resize();break;

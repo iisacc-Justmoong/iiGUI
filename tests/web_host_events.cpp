@@ -26,6 +26,26 @@ int main() {
     auto motion=queue.pop();
     if (!motion || motion->input.x!=8 || queue.pop()) return 6;
 
+    // The host drains admitted input before recovering a missing release.
+    WebHostEvents burst(1);
+    burst.push({.input={.kind=WidgetInputKind::pointer_down}});
+    for(int i=0;i<4096;++i)burst.push({.input={.kind=WidgetInputKind::pointer_up}});
+    auto first=burst.pop(),cancel=burst.pop();
+    if(!first||first->input.kind!=WidgetInputKind::pointer_down||!cancel||
+       cancel->input.kind!=WidgetInputKind::pointer_cancel||burst.pop())return 13;
+    burst.push({.input={.kind=WidgetInputKind::key_down}});
+    auto next_key=burst.pop();
+    if(!next_key||next_key->input.kind!=WidgetInputKind::key_down)return 14;
+
+    burst.push({.input={.kind=WidgetInputKind::key_down}});
+    burst.push({.input={.kind=WidgetInputKind::key_up}});
+    if(!burst.pop())return 15;
+    auto release=burst.pop();
+    burst.push({.input={.kind=WidgetInputKind::pointer_down}});
+    auto reset=burst.pop();
+    if(!release||release->input.kind!=WidgetInputKind::pointer_cancel||
+       !reset||reset->input.kind!=WidgetInputKind::focus_lost||burst.pop())return 16;
+
     // Producer and consumer use separate threads, as in the browser host.
     WebHostEvents concurrent(4096);
     std::atomic<bool> done=false;

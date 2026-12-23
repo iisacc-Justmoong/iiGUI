@@ -43,11 +43,11 @@ public:
             auto weak=std::weak_ptr<WidgetState>(state);
             auto value_invoke=invoke;
             (void)coordinator_->publish(id,*snapshots,[weak,invoke=std::move(invoke)](WidgetInput input){
-                if(auto owner=weak.lock())invoke([owner,input=std::move(input)]{auto result=owner->input(input);if(!result)throw std::runtime_error(result.error().message);});
+                if(auto owner=weak.lock())invoke([owner,input=std::move(input)]{finish_native_input(owner->input(input));});
             },[weak](const AtSpiTextTarget& target)->std::optional<AtSpiTextIndex>{if(auto owner=weak.lock())return read_atspi_text(*owner,target);return std::nullopt;},
             AtSpiCoordinator::ValueCallbacks{
                 .can_set=[weak](std::string_view id,double value){try{if(auto owner=weak.lock()){auto result=owner->can_set_accessibility_value(id,value);return result&&*result;}return false;}catch(...){return false;}},
-                .set=[weak,invoke=std::move(value_invoke)](std::string_view id,double value){if(auto owner=weak.lock())invoke([owner,id=std::string(id),value]{auto result=owner->set_accessibility_value(id,value);if(!result)throw std::runtime_error(result.error().message);});}});
+                .set=[weak,invoke=std::move(value_invoke)](std::string_view id,double value){if(auto owner=weak.lock())invoke([owner,id=std::string(id),value]{finish_native_input(owner->set_accessibility_value(id,value));});}});
         }catch(...){}
     }
     void update(std::uint64_t id,const std::shared_ptr<WidgetState>& state)noexcept{

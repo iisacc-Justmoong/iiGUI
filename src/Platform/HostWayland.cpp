@@ -18,6 +18,8 @@
 #include <mutex>
 #include <cerrno>
 #include <vector>
+#include <type_traits>
+#include <utility>
 
 namespace ii::gui {
 namespace {
@@ -46,6 +48,9 @@ struct Host::Impl final {
     std::shared_ptr<detail::AtSpiHost> accessibility;std::optional<std::uint64_t> accessible_window;
     std::unique_ptr<runtime::FrameLoop> motion_frames;
     std::shared_ptr<MotionPreferences> preferences=std::make_shared<MotionPreferences>();
+    // The compositor may deliver more edges than one pump can hold.
+    // Reject the tail until the admitted prefix and its cancellation drain.
+    bool input_overflow=false, reset_keyboard=false;
     detail::WaylandInputQueue inputs;std::optional<std::uint32_t> current_pointer_serial;bool opened=false,draining=false,mounting=false,close_pending=false,configure_pending=false,resized_pending=false,frame_pending=false,native_close_pending=false;
     bool application_driver=false,owns_wake=true,focused=false,accessibility_layout_pending=false,profile_pending=false;std::size_t motion_clients=0;
     explicit Impl(HostOptions value):options(detail::validate_options(std::move(value))),dispatch(std::make_shared<detail::DispatchState>(options.task_capacity,options.event_loop)){state.title=options.title;state.size=options.size;}
@@ -78,17 +83,7 @@ struct Host::Impl final {
         auto* owner=parent;
         if(owner){
             owner->children.remove(this);parent=nullptr;focused=false;owner->update_activity();
-            auto endpoint=owner->dispatch;
-            try{
-                detail::defer_host_closed(std::move(callbacks.closed),[owner,endpoint](auto callback){
-                    if(!endpoint->accepting.load())return;
-                    auto sender=endpoint->loop.sender();
-                    if(!endpoint->track(endpoint->tasks.post(sender,std::move(callback)))){
-                        owner->failure=core::Error{core::ErrorCode::failed,"Cannot deliver Wayland child close"};
-                        endpoint->loop.request_stop();
-                    }
-                });
-            }catch(...){owner->failure=core::Error{core::ErrorCode::failed,"Cannot defer Wayland child close",std::current_exception()};endpoint->loop.request_stop();}
+            if(auto notify=std::move(callbacks.closed))notify(); // Reserved parent task.
         }else if(callbacks.closed)try{auto closed=std::move(callbacks.closed);closed();}catch(...){if(!failure)failure=core::Error{core::ErrorCode::failed,"Wayland close callback failed",std::current_exception()};}
         wake->signal();
     }
@@ -125,6 +120,19 @@ struct Host::Impl final {
                     const detail::WaylandSurfaceEvent event{detail::WaylandEventKind::input,&pointer->input};(void)owner->native_event(&event);
                 } else if(auto* widget=std::get_if<WidgetInput>(&input)){const detail::WaylandSurfaceEvent event{detail::WaylandEventKind::input,widget};(void)owner->native_event(&event);}
                 else if(auto* ime=std::get_if<detail::WaylandImeEvent>(&input)){const detail::WaylandSurfaceEvent event{detail::WaylandEventKind::ime,nullptr,ime};(void)owner->native_event(&event);}}}
+            if(!close_pending && std::exchange(input_overflow,false)){
+                const bool blur=std::exchange(reset_keyboard,false);
+                if(auto owner=widgets){
+                    const WidgetInput cancel{.kind=WidgetInputKind::pointer_cancel};
+                    const detail::WaylandSurfaceEvent reset{detail::WaylandEventKind::input,&cancel};
+                    (void)owner->native_event(&reset);
+                    if(blur && !close_pending && owner==widgets){
+                        const WidgetInput focus{.kind=WidgetInputKind::focus_lost};
+                        const detail::WaylandSurfaceEvent release{detail::WaylandEventKind::input,&focus};
+                        (void)owner->native_event(&release);
+                    }
+                }
+            }
             if(close_pending)return;++statistics.dispatches;if(!parent)dispatch->loop.poll(options.budget);
             if(!parent&&dispatch->loop.state()==runtime::LoopState::stopped){defer_close();return;}
             if(std::exchange(frame_pending,false)&&frames())(void)frames()->step();
@@ -137,8 +145,25 @@ struct Host::Impl final {
         resized_pending=resized_pending||changed;state.size=size;state.backing_scale=scale;state.visible=true;
         if(accessibility&&!accessible_window)accessible_window=accessibility->open(state.title,state.size);else if(changed)accessibility_geometry();
         accessibility_layout_pending=true;configure_pending=true;wake->signal();return true;}
-    void push(WidgetInput input,std::optional<std::uint32_t> serial={})noexcept{try{if(!close_pending&&!inputs.push(std::move(input),serial))throw std::runtime_error("Wayland input queue is full");}catch(...){if(!failure)failure=core::Error{core::ErrorCode::full,"Wayland input admission failed",std::current_exception()};defer_close();}wake->signal();}
-    void push(detail::WaylandImeEvent input)noexcept{try{if(!close_pending&&!inputs.push(std::move(input)))throw std::runtime_error("Wayland input queue is full");}catch(...){if(!failure)failure=core::Error{core::ErrorCode::full,"Wayland input admission failed",std::current_exception()};defer_close();}wake->signal();}
+    // Keep native exceptions on the failure path. Ordinary bounded
+    // admission failure cannot stop the UI loop or synthesize a click.
+    template<class Input, class... Extra>
+    void push(Input input,Extra... extra)noexcept{
+        if(close_pending)return;
+        bool release=true;
+        if constexpr(std::is_same_v<Input,WidgetInput>)
+            release=input.kind==WidgetInputKind::key_up||input.kind==WidgetInputKind::focus_lost;
+        try{
+            if(input_overflow||!inputs.push(std::move(input),extra...)){
+                input_overflow=true;
+                reset_keyboard|=release;
+            }
+        }catch(...){
+            if(!failure)failure=core::Error{core::ErrorCode::failed,"Wayland input admission failed",std::current_exception()};
+            defer_close();
+        }
+        wake->signal();
+    }
     void open_native(){
         native=std::make_unique<detail::WaylandConnection>();
         native->open(options,{
@@ -225,6 +250,7 @@ core::Result<void> Host::show(Host& parent,HostCallbacks callbacks){
     if(auto ready=root->ready();!ready)return ready;
     if(impl_->options.event_loop&&impl_->options.event_loop!=&root->dispatch->loop)return core::fail(core::ErrorCode::invalid_argument,"Wayland windows must share the application EventLoop");
     if(impl_->options.frame_loop)return core::fail(core::ErrorCode::invalid_argument,"A secondary window manages its own display cadence");
+    if(auto reserved=detail::reserve_child_close(root->dispatch,callbacks.closed);!reserved)return reserved;
     try{
         impl_->options.event_loop=&root->dispatch->loop;
         impl_->dispatch=std::make_shared<detail::DispatchState>(impl_->options.task_capacity,impl_->options.event_loop);
@@ -232,6 +258,7 @@ core::Result<void> Host::show(Host& parent,HostCallbacks callbacks){
         root->children.add(impl_.get());impl_->phase=Impl::Phase::running;impl_->open_native();impl_->wake->signal();return {};
     }catch(...){
         auto cause=std::current_exception();root->children.remove(impl_.get());impl_->parent=nullptr;
+        impl_->callbacks.closed={}; // Release the reservation even if the failed host survives.
         impl_->dispatch->retire();impl_->native.reset();impl_->accessibility.reset();impl_->phase=Impl::Phase::closed;impl_->state.closed=true;impl_->presentations->close();
         return core::fail(core::ErrorCode::failed,"Cannot open Wayland secondary window",cause);
     }

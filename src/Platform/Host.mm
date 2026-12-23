@@ -373,23 +373,9 @@ struct Host::Impl {
             return;
         }
         if(secondary){
-            auto callback=std::move(callbacks.closed);auto* owner=parent;
-            auto endpoint=owner?owner->dispatch:std::shared_ptr<detail::DispatchState>{};cleanup();
-            try {
-                detail::defer_host_closed(std::move(callback), [owner, endpoint](auto call) {
-                    if (!owner || !endpoint || !endpoint->accepting.load()) return;
-                    auto sender=endpoint->loop.sender();
-                    if (!endpoint->track(endpoint->tasks.post(sender,std::move(call)))) {
-                        owner->remember_failure("Cannot deliver secondary window close");
-                        endpoint->loop.request_stop();
-                    }
-                });
-            } catch (...) {
-                if (owner && endpoint) {
-                    owner->remember_failure("Cannot defer secondary window close",std::current_exception());
-                    endpoint->loop.request_stop();
-                }
-            }
+            auto notify=std::move(callbacks.closed);
+            cleanup();
+            if(notify)notify(); // Only signals the reserved parent task.
             return;
         }
         guard([&] { if (callbacks.closed) callbacks.closed(); });
@@ -789,6 +775,7 @@ core::Result<void> Host::show(Host& parent,HostCallbacks callbacks){
     if(auto ready=parent.impl_->ready();!ready)return ready;
     if(impl_->options.event_loop&&impl_->options.event_loop!=&parent.impl_->dispatch->loop)return core::fail(core::ErrorCode::invalid_argument,"Secondary windows must share their parent's EventLoop");
     if(impl_->options.frame_loop)return core::fail(core::ErrorCode::invalid_argument,"A secondary window manages its own display cadence");
+    if(auto reserved=detail::reserve_child_close(parent.impl_->dispatch,callbacks.closed);!reserved)return reserved;
     impl_->dispatch->retire();impl_->dispatch=std::make_shared<detail::DispatchState>(impl_->options.task_capacity,&parent.impl_->dispatch->loop);
     impl_->options.event_loop=&parent.impl_->dispatch->loop;impl_->secondary=true;impl_->parent=parent.impl_.get();
     impl_->application=parent.impl_->application;impl_->callbacks=std::move(callbacks);parent.impl_->children.push_back(impl_.get());

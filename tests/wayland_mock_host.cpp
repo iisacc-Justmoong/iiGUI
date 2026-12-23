@@ -93,6 +93,12 @@ void standalone_window_still_runs(){
         fake_wayland_output_available(true);
         auto pixels=host.display_pixels();
         check(pixels && *pixels==ii::gui::DisplayPixels{1920,1080},"Wayland display pixels changed with window scale");
+        auto physical=host.display_physical_size();
+        check(!physical&&physical.error().code==ii::core::ErrorCode::unsupported,"Mock Wayland output invented physical dimensions");
+        auto empty_profile=host.display_color_profile(0);
+        check(!empty_profile&&empty_profile.error().code==ii::core::ErrorCode::invalid_argument,"Mock accepted a zero profile limit");
+        auto profile=host.display_color_profile(1024);
+        check(!profile&&profile.error().code==ii::core::ErrorCode::unsupported,"Mock invented a display color profile");
         good(host.request_close());};callbacks.closed=[&]{++closed;};
     good(host.run(std::move(callbacks)));
     check(opened==1&&closed==1,"Standalone Wayland lifecycle regressed");
@@ -159,6 +165,35 @@ void simultaneous_native_and_programmatic_close_are_coalesced(){
     };
     good(driver.run(std::move(callbacks)));
     check(decisions==1&&closed==1,"One native and programmatic close produced duplicate approvals");
+}
+// Exercise the production Wayland pump with mocked native events only.
+// A burst must not turn into a close, and subsequent presses must work.
+void input_burst_recovers(){
+    Cleanup cleanup;fake_wayland_reset_waits();
+    struct ResetHook final {~ResetHook(){fake_wayland_input_hook({});}} reset_hook;
+    Host host;
+    int presses=0,releases=0,cancels=0;
+    ii::gui::HostCallbacks callbacks;
+    callbacks.opened=[&]{
+        auto mounted=host.mount_widgets([](ii::gui::WidgetBuilder& builder)->ii::core::Result<void>{
+            auto field=builder.input_field({},"burst");if(!field)return std::unexpected(field.error());return {};
+        });
+        check(bool(mounted),"Cannot mount burst target");
+        fake_wayland_input_hook([&](const ii::gui::WidgetInput& event){
+            using Kind=ii::gui::WidgetInputKind;
+            if(event.kind==Kind::pointer_down)++presses;
+            if(event.kind==Kind::pointer_up)++releases;
+            if(event.kind==Kind::pointer_cancel)++cancels;
+        });
+        for(unsigned i=0;i<2048;++i)fake_wayland_emit_pointer_press(i);
+        fake_wayland_on_next_wait([&]{
+            check(presses==256&&releases==256&&cancels==1,"Lost admitted events or missing burst cancellation");
+            fake_wayland_emit_pointer_press(2048);
+            check(bool(host.executor().post([&]{good(host.request_close());})),"Host stopped after overload");
+        });
+    };
+    good(host.run(std::move(callbacks)));
+    check(presses==257&&releases==257&&cancels==1,"Input did not resume after overload");
 }
 void input_and_ime_keep_native_order(){
     Cleanup cleanup;fake_wayland_reset_waits();fake_wayland_clear_input_log();ii::gui::detail::AtSpiHost::reset();Host host;
@@ -247,6 +282,6 @@ void accessibility_value_refresh_is_deferred(){
 }
 } // namespace
 int main(){
-    try{independent_windows_and_application_lifecycle();failed_or_unconfigured_child_does_not_stop_driver();standalone_window_still_runs();closing_the_driver_stops_later_window_publication();child_failure_is_reported_without_hiding_the_cause();dialog_result_after_child_close_is_not_delivered();simultaneous_native_and_programmatic_close_are_coalesced();input_and_ime_keep_native_order();window_drag_uses_the_initiating_pointer_serial();accessibility_mount_is_transactional();accessibility_value_refresh_is_deferred();display_scale_changes_are_event_driven();}
+    try{independent_windows_and_application_lifecycle();failed_or_unconfigured_child_does_not_stop_driver();standalone_window_still_runs();closing_the_driver_stops_later_window_publication();child_failure_is_reported_without_hiding_the_cause();dialog_result_after_child_close_is_not_delivered();simultaneous_native_and_programmatic_close_are_coalesced();input_burst_recovers();input_and_ime_keep_native_order();window_drag_uses_the_initiating_pointer_serial();accessibility_mount_is_transactional();accessibility_value_refresh_is_deferred();display_scale_changes_are_event_driven();}
     catch(const std::exception& error){std::fprintf(stderr,"%s\n",error.what());return 1;}
 }

@@ -1699,7 +1699,7 @@ core::Result<void> WidgetState::attach(void* parent, WidgetSurfaceFactory factor
     auto weak=weak_from_this();
     auto surface=factory(parent,WidgetSurfaceCallbacks{
         .frame=[weak](Size s) { auto owner=weak.lock(); return owner?owner->frame(s):CanvasFrame{}; },
-        .input=[weak](WidgetInput event) { if (auto owner=weak.lock()) { auto invoke=owner->impl_->invoke; invoke([owner,event=std::move(event)] { auto r=owner->input(event); if (!r) throw std::runtime_error(r.error().message); }); } },
+        .input=[weak](WidgetInput event) { if (auto owner=weak.lock()) { auto invoke=owner->impl_->invoke; invoke([owner,event=std::move(event)] { finish_native_input(owner->input(event)); }); } },
         .accessibility=[weak] { if (auto owner=weak.lock()) { auto r=owner->accessibility_snapshots(); if (r) return *r; } return std::vector<WidgetSnapshot>{}; },
         .lookup=[weak](std::string_view id) { if(auto owner=weak.lock()) { auto s=owner->accessibility_snapshot(id); if(s)return *s; } return WidgetSnapshot{}; },
         .failure=[weak](std::exception_ptr error) { if(auto owner=weak.lock()) { auto invoke=owner->impl_->invoke; invoke([error] { std::rethrow_exception(error); }); } },
@@ -1726,9 +1726,9 @@ core::Result<void> WidgetState::attach(void* parent, WidgetSurfaceFactory factor
             return {};
         },
         .touch_scrollable=[weak](double x,double y){if(auto owner=weak.lock())return owner->touch_scrollable_at(x,y);return false;},
-        .touch_begin=[weak](double time){if(auto owner=weak.lock()){auto invoke=owner->impl_->invoke;invoke([owner,time]{auto r=owner->touch_begin(time);if(!r)throw std::runtime_error(r.error().message);});}},
-        .touch_end=[weak](double time){if(auto owner=weak.lock()){auto invoke=owner->impl_->invoke;invoke([owner,time]{auto r=owner->touch_end(time);if(!r)throw std::runtime_error(r.error().message);});}},
-        .touch_cancel=[weak]{if(auto owner=weak.lock()){auto invoke=owner->impl_->invoke;invoke([owner]{auto r=owner->touch_cancel();if(!r)throw std::runtime_error(r.error().message);});}},
+        .touch_begin=[weak](double time){if(auto owner=weak.lock()){auto invoke=owner->impl_->invoke;invoke([owner,time]{finish_native_input(owner->touch_begin(time));});}},
+        .touch_end=[weak](double time){if(auto owner=weak.lock()){auto invoke=owner->impl_->invoke;invoke([owner,time]{finish_native_input(owner->touch_end(time));});}},
+        .touch_cancel=[weak]{if(auto owner=weak.lock()){auto invoke=owner->impl_->invoke;invoke([owner]{finish_native_input(owner->touch_cancel());});}},
         .viewport_changed=[weak]{if(auto owner=weak.lock();owner&&owner->impl_->active){auto invoke=owner->impl_->invoke;invoke([owner]{if(owner->impl_->active)owner->impl_->invalidate(true);});}}});
     if(!surface)return core::fail(core::ErrorCode::failed,"Widget surface factory returned no surface");
     impl_->resolved_font_family=surface->resolve_font_family(impl_->appearance.font_family);

@@ -614,18 +614,10 @@ struct Host::Impl final {
         state.visible=false;state.closed=true;presentations->close();
         if(embedded){embedded_closed=std::move(callbacks.closed);dispatch->loop.request_stop();schedule_embedded_cleanup();return;}
         phase=Phase::closed;
-        auto call=std::move(callbacks.closed);auto endpoint=owner?owner->dispatch:nullptr;cleanup();
+        auto call=std::move(callbacks.closed);cleanup();
         if(owner&&independent_scene)owner->update_driver_activity();
         if(secondary){
-            if(call&&endpoint&&endpoint->accepting.load()){
-                try{
-                    const bool submitted=detail::try_defer_host_closed(std::move(call),[endpoint](auto callback){
-                        auto sender=endpoint->loop.sender();
-                        return bool(endpoint->track(endpoint->tasks.post(sender,std::move(callback))));
-                    });
-                    if(!submitted){owner->remember("Cannot deliver UIKit child close");endpoint->loop.request_stop();owner->gate->signal();}
-                }catch(...){owner->remember("Cannot defer UIKit child close",std::current_exception());endpoint->loop.request_stop();owner->gate->signal();}
-            }
+            if(call)call(); // Only signals the reserved parent task.
         }
         else{dispatch->loop.request_stop();if(call&&!callback_gate.defer(call))deliver_primary_closed(std::move(call));}
     }
@@ -791,6 +783,7 @@ core::Result<void> Host::show(Host& parent,HostCallbacks callbacks){
     if(independent&&!UIApplication.sharedApplication.supportsMultipleScenes)
         return core::fail(core::ErrorCode::unsupported,"UIKit multiple scenes are unavailable in this app or device");
     if(!independent&&!parent.impl_->window.windowScene)return core::fail(core::ErrorCode::busy,"UIKit scene is disconnected");
+    if(auto reserved=detail::reserve_child_close(parent.impl_->dispatch,callbacks.closed);!reserved)return reserved;
     std::optional<detail::UIKitSceneRouter::Token> request;
     bool submitted=false,registered=false;
     const auto rollback=[&]{
