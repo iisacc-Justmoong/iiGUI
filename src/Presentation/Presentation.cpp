@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <limits>
+#include <mutex>
 #include <thread>
 
 namespace ii::gui {
@@ -12,6 +13,8 @@ struct PresentationStream::Impl final {
     std::atomic_bool stopped{false};
     core::Observable<PresentationEvent> event;
     std::function<runtime::Submission(runtime::Task)> deferred;
+    FailurePolicy policy=FailurePolicy::isolate;
+    std::mutex pending_mutex;
     std::vector<runtime::TaskToken> pending;
     runtime::Clock::time_point last{};
     std::uint64_t sequence = 0;
@@ -40,20 +43,26 @@ struct PresentationStream::Impl final {
     }
     void stop(std::string error = {}) noexcept {
         if (stopped.exchange(true)) return;
-        auto tokens = std::move(pending);
-        deferred = {};
+        std::vector<runtime::TaskToken> tokens;
+        { std::lock_guard lock(pending_mutex); tokens.swap(pending); }
         for (const auto& token : tokens) (void)token.cancel();
+        // Foreign release cancels tokens without delivering GUI observers
+        // or changing owner-only frame data. Active producers pin this state.
+        if (owner!=std::this_thread::get_id()) return;
+        deferred = {};
         (void)emit({PresentationKind::closed,last,sequence,GraphicsApi::none,std::move(error)});
     }
 };
 PresentationStream::PresentationStream():impl_(std::make_shared<Impl>()){}
-PresentationStream::PresentationStream(std::function<runtime::Submission(runtime::Task)> deferred):PresentationStream(){
+PresentationStream::PresentationStream(std::function<runtime::Submission(runtime::Task)> deferred)
+    :PresentationStream(std::move(deferred),FailurePolicy::isolate){}
+PresentationStream::PresentationStream(std::function<runtime::Submission(runtime::Task)> deferred,FailurePolicy policy):PresentationStream(){
+    impl_->policy=policy;
     if(!deferred) throw std::invalid_argument("Deferred presentation source requires an executor");
     impl_->deferred=std::move(deferred);
 }
 PresentationStream::~PresentationStream(){
-    if(impl_->owner!=std::this_thread::get_id())std::terminate();
-    impl_->stop();
+    const auto state=impl_;state->stop();
 }
 bool PresentationStream::closed()const{impl_->read();return impl_->stopped.load();}
 bool PresentationStream::has_observers()const noexcept{return !impl_->stopped.load()&&impl_->observers->load()!=0;}
@@ -79,12 +88,30 @@ core::Result<void> PresentationStream::queued(runtime::Clock::time_point time,Gr
     if(state->sequence==UINT64_MAX)return core::fail(core::ErrorCode::full,"Presentation sequence exhausted");
     PresentationEvent value{PresentationKind::queued,time,state->sequence+1,api,{}};
     if(!state->deferred){state->last=time;state->has_time=true;++state->sequence;return state->emit(std::move(value));}
-    std::erase_if(state->pending,[](const auto& token){return !token.pending();});
-    if(state->pending.size()==2048){state->stop("Presentation delivery capacity exhausted");return core::fail(core::ErrorCode::full,"Presentation delivery capacity exhausted");}
-    auto admitting=std::make_shared<std::atomic_bool>(true);auto inline_call=std::make_shared<std::atomic_bool>(false);
-    auto submit=state->deferred;
+    // A rejected notification must not consume a sequence number. Retire
+    // the stream only if the caller opted into the original terminal policy
+    // or supplied an executor that violates the deferred-delivery contract.
+    const auto reject=[&](core::ErrorCode code,const char* message,std::exception_ptr cause={}) -> core::Result<void>{
+        ++state->failures;
+        if(state->policy==FailurePolicy::stop)state->stop(message);
+        return core::fail(code,message,std::move(cause));
+    };
     runtime::Submission accepted;
     try {
+        {
+            std::unique_lock lock(state->pending_mutex);
+            std::erase_if(state->pending,[](const auto& token){return !token.pending();});
+            if(state->pending.size()==2048){
+                lock.unlock();
+                return reject(core::ErrorCode::full,"Presentation delivery capacity exhausted");
+            }
+            // Reserve bookkeeping before the externally visible submission.
+            if(state->pending.size()==state->pending.capacity())
+                state->pending.reserve(std::max(std::size_t(8),state->pending.size()*2));
+        }
+        auto admitting=std::make_shared<std::atomic_bool>(true);
+        auto inline_call=std::make_shared<std::atomic_bool>(false);
+        auto submit=state->deferred;
         accepted=submit([weak=std::weak_ptr<Impl>(state),value,admitting,inline_call]{
             if(*admitting){*inline_call=true;return;}
             if(auto live=weak.lock()){
@@ -92,15 +119,30 @@ core::Result<void> PresentationStream::queued(runtime::Clock::time_point time,Gr
                 if(!live->stopped.load())(void)live->emit(value);
             }
         });
-    }catch(...){*admitting=false;state->stop("Presentation executor threw");return core::fail(core::ErrorCode::failed,"Presentation executor threw",std::current_exception());}
-    *admitting=false;
-    if(!accepted||*inline_call||!accepted.token.pending()){(void)accepted.token.cancel();state->stop("Presentation delivery was rejected or not deferred");return core::fail(core::ErrorCode::full,"Presentation delivery was rejected or not deferred");}
-    state->last=time;state->has_time=true;++state->sequence;
-    state->pending.push_back(std::move(accepted.token));
-    return {};
+        *admitting=false;
+        if(*inline_call){
+            (void)accepted.token.cancel();state->stop("Presentation delivery was not deferred");
+            return core::fail(core::ErrorCode::failed,"Presentation delivery was not deferred");
+        }
+        if(!accepted||!accepted.token.pending()){
+            (void)accepted.token.cancel();
+            return reject(accepted.error==runtime::SubmitError::stopped?core::ErrorCode::closed:core::ErrorCode::full,
+                          "Presentation delivery was rejected");
+        }
+        std::unique_lock lock(state->pending_mutex);
+        if(state->stopped.load()){
+            lock.unlock();(void)accepted.token.cancel();
+            return core::fail(core::ErrorCode::closed,"Presentation source is closed");
+        }
+        state->pending.push_back(std::move(accepted.token));
+        state->last=time;state->has_time=true;++state->sequence;
+        return {};
+    }catch(...){
+        (void)accepted.token.cancel();
+        return reject(core::ErrorCode::failed,"Presentation executor threw",std::current_exception());
+    }
 }
 void PresentationStream::close()noexcept{
-    if(impl_->owner!=std::this_thread::get_id())std::terminate();
-    impl_->stop();
+    const auto state=impl_;state->stop();
 }
 }

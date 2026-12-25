@@ -6,7 +6,7 @@
 #include "DeferredDriverStop.h"
 #include <dispatch/dispatch.h>
 #include <cstdio>
-#if !defined(IISDKCORE_APPLICATION_DRIVER_STOPPED_API) || IISDKCORE_APPLICATION_DRIVER_STOPPED_API < 1
+#if !defined(IISDKCORE_APPLICATION_DRIVER_STOPPED_API) || IISDKCORE_APPLICATION_DRIVER_STOPPED_API < 2
 #error "UIKit application lifecycle requires iiSDKCore driver completion support"
 #endif
 #endif
@@ -18,8 +18,8 @@ core::Result<std::shared_ptr<Host>> attach_application(runtime::Application& app
     options.event_loop=&application.event_loop();
     auto host=std::make_shared<Host>(std::move(options));
     auto installed=application.set_driver({
-        [host,callbacks=std::move(callbacks),owner=&application](const runtime::ApplicationStart& start) {
-            (void)owner;
+        [host,callbacks=std::move(callbacks),stopped=application.driver_completion()](const runtime::ApplicationStart& start) {
+            (void)stopped;
             auto native=callbacks;
             native.opened=[&start,opened=callbacks.opened] {
                 if (auto result=start(); !result) {
@@ -29,8 +29,8 @@ core::Result<std::shared_ptr<Host>> attach_application(runtime::Application& app
                 if (opened) opened();
             };
 #if defined(__APPLE__) && TARGET_OS_IPHONE
-            auto completion=std::make_shared<detail::DeferredDriverStop>([owner] {
-                auto result=owner->driver_stopped();
+            auto completion=std::make_shared<detail::DeferredDriverStop>([stopped] {
+                auto result=stopped();
                 if (!result) {
                     if (result.error().cause) std::rethrow_exception(result.error().cause);
                     throw std::runtime_error(result.error().message);

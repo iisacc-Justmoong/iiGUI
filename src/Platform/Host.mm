@@ -106,6 +106,18 @@ struct WakeGate final {
 }
 
 struct Host::Impl {
+    detail::NativeRetirement<Impl> retirement;
+
+
+    void arm_retirement() {
+        retirement.arm([this] {
+            auto live=retirement.pin();
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (!live) return;
+                if (live->phase==Phase::running) live->force_close();
+            });
+        });
+    }
     enum class Phase { created, running, closing, closed };
     explicit Impl(HostOptions value) : options(validate(std::move(value))),
         dispatch(std::make_shared<detail::DispatchState>(options.task_capacity, options.event_loop)),
@@ -198,8 +210,8 @@ struct Host::Impl {
         auto present=frames()->add([this](const auto&) {
             if(phase!=Phase::running)return;
             canvas.flush(state.backing_scale,state.size.height);
-            if(widgets)widgets->present();
-            if(legacy)legacy->present();
+            if(widgets)dispatch->event([&]{widgets->present();});
+            if(legacy)dispatch->event([&]{legacy->present();});
         },{.phase=runtime::FramePhase::present,.clock=runtime::TickClock::unscaled,.enabled=false});
         if(!present)return std::unexpected(present.error());
         present_tick=*present;return {};
@@ -256,7 +268,7 @@ struct Host::Impl {
     void clear_legacy() { if(legacy) { legacy->close(); legacy.reset(); legacy_text={}; } }
     core::Result<void> show_legacy_text() {
         if(!legacy) {
-            auto replacement=std::make_shared<detail::WidgetState>([this](runtime::Task task) { guard([&] { if(phase==Phase::running) task(); }); },WidgetAppearance{},frame_hooks());
+            auto replacement=std::make_shared<detail::WidgetState>([this](runtime::Task task) { guard([&] { if(phase==Phase::running) dispatch->event(task); }); },WidgetAppearance{},frame_hooks());
             auto root=replacement->add(WidgetKind::vertical_stack,{},"iiGUI.legacy.root",{.padding=28},{},{},{});
             if(!root) return std::unexpected(root.error());
             auto text=replacement->add(WidgetKind::label,*root,"iiGUI.legacy.text",{},{.text=state.text,.font_size=17},{},{});
@@ -362,8 +374,9 @@ struct Host::Impl {
             // Core pump. HostLoop must not be destroyed until that task exits.
             // Keep the host in closing state until the deferred teardown.
             phase=Phase::closing;
+            auto keep=retirement.pin();
             dispatch_async(dispatch_get_main_queue(), ^{
-                cleanup();
+                keep->cleanup();
                 try { if(callback)callback(); }
                 catch (...) {
                     try { if(failure_handler)failure_handler({core::ErrorCode::failed,"External host close callback failed",std::current_exception()}); }
@@ -435,11 +448,13 @@ struct Host::Impl {
                 detail::deliver_host_opened(callbacks.opened);
                 if (phase == Phase::running) { activity.open(); if (!secondary) foreground.open(); }
             }
-            if (phase == Phase::running) activity.deliver();
-            if (phase == Phase::running && !secondary) foreground.deliver();
+            if (phase == Phase::running) dispatch->event([&]{activity.deliver();});
+            if (phase == Phase::running && !secondary) dispatch->event([&]{foreground.deliver();});
             if(phase==Phase::running&&!pending_files.empty()){
-                auto call=callbacks.files_opened;
-                if(call)pending_files.deliver(std::move(call),[this]{if(phase==Phase::running)gate->signal();});
+                if(callbacks.files_opened){
+                    auto failure=pending_files.deliver(callbacks.files_opened,[this]{if(phase==Phase::running)gate->signal();});
+                    if(failure)(void)dispatch->producer.report_failure(std::move(failure));
+                }
                 else pending_files.clear();
             }
             if (phase == Phase::running&&!secondary) dispatch->loop.poll(options.budget);
@@ -473,12 +488,12 @@ struct Host::Impl {
                 canvas.dirty=true;gate->signal();
                 if (opened_delivered && callbacks.resized &&
                     (state.size!=previous_size || state.backing_scale!=previous_scale)) callbacks.resized(state.size);
-                if (opened_delivered && display_profile_handler) display_profile_handler();
+                if (opened_delivered && display_profile_handler) dispatch->event(display_profile_handler);
             });
         };
         native.display_profile_changed = [this] {
             if (phase==Phase::running && opened_delivered) guard([&] {
-                if (display_profile_handler) display_profile_handler();
+                if (display_profile_handler) dispatch->event(display_profile_handler);
             });
         };
         native.may_close = [this] { return may_close(); };
@@ -568,7 +583,7 @@ struct Host::Impl {
         CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
         gate->attach(source);
         if(!secondary)dispatch->connect([wake=gate]() noexcept { wake->signal(); });
-        phase = Phase::running;
+        phase=Phase::running;arm_retirement();
         const bool show_window = !embedded && detail::show_native_window(application_driver);
         if (show_window) {
             [window makeKeyAndOrderFront:nil];
@@ -580,6 +595,7 @@ struct Host::Impl {
         gate->signal();
     }
     void cleanup() {
+        const auto keep=retirement.finish();
         indicator_epoch->alive=false; ++indicator_epoch->revision;
         if(status_item){[NSStatusBar.systemStatusBar removeStatusItem:status_item];status_item=nil;}
         if(status_action_item){[NSStatusBar.systemStatusBar removeStatusItem:status_action_item];status_action_item=nil;}
@@ -636,12 +652,14 @@ core::Result<std::shared_ptr<PresentationSource>> Host::presentation_source() co
     if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Presentation source requires host owner");
     return std::static_pointer_cast<PresentationSource>(impl_->presentations);
 }
-Host::Host(HostOptions options) : impl_(std::make_unique<Impl>(std::move(options))) {}
+Host::Host(HostOptions options) : impl_(std::make_shared<Impl>(std::move(options))) {impl_->retirement.bind(impl_.pin());}
 Host::~Host() {
-    if (!is_ui_thread() || impl_->phase == Impl::Phase::running || impl_->phase == Impl::Phase::closing)
-        std::terminate();
-    impl_->presentations->close();impl_->dispatch->retire();
-    if (!impl_->secondary&&(impl_->phase != Impl::Phase::created || impl_->dispatch->owned_loop)) impl_->dispatch->loop.request_stop();
+    impl_->dispatch->retire();
+    if(impl_->retirement.request())return;
+    // Idle or already detached. No native operation is permitted on a
+    // foreign thread and a borrowed event loop belongs to its caller.
+    impl_->presentations->close();
+    if(impl_->dispatch->owned_loop)impl_->dispatch->loop.request_stop();
     impl_->gate->detach();
 }
 UiExecutor Host::executor() const noexcept { return UiExecutor(impl_->dispatch); }
@@ -676,6 +694,7 @@ core::Result<void> Host::set_failure_handler(std::function<void(const core::Erro
     return {};
 }
 core::Result<void> Host::run(HostCallbacks callbacks) {
+    const auto impl_=this->impl_.pin();
     if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor, "Host::run requires the main thread");
     if (impl_->phase != Impl::Phase::created)
         return core::fail(impl_->phase == Impl::Phase::running ? core::ErrorCode::busy : core::ErrorCode::closed,
@@ -685,7 +704,7 @@ core::Result<void> Host::run(HostCallbacks callbacks) {
         if (application.running || application.delegate)
             return core::fail(core::ErrorCode::busy, "iiGUI requires ownership of the standalone application host");
         impl_->application = application;
-        impl_->callbacks = std::move(callbacks);
+        impl_->callbacks=impl_->dispatch->protect(std::move(callbacks));
         @try {
             try {
                 impl_->open_native();
@@ -719,7 +738,7 @@ core::Result<void> Host::show_external(HostCallbacks callbacks) {
         if(!application.running)return core::fail(core::ErrorCode::closed,"The external application event loop is not running");
         impl_->external_application=true;
         impl_->application=application;
-        impl_->callbacks=std::move(callbacks);
+        impl_->callbacks=impl_->dispatch->protect(std::move(callbacks));
         @try {
             try { impl_->open_native(); }
             catch (...) { impl_->cleanup(); return core::fail(core::ErrorCode::failed,"Cannot open external host window",std::current_exception()); }
@@ -749,7 +768,7 @@ core::Result<void> Host::attach_external(void* native_parent,HostCallbacks callb
         // Vulkan swapchains can select opaque composition. Use Metal for the
         // borrowed window and let the owner fall back if it is unavailable.
         impl_->options.renderer=Renderer::native;
-        impl_->application=application;impl_->callbacks=std::move(callbacks);
+        impl_->application=application;impl_->callbacks=impl_->dispatch->protect(std::move(callbacks));
         @try {
             try { impl_->open_native(); }
             catch (...) { impl_->cleanup(); return core::fail(core::ErrorCode::failed,"Cannot attach external host surface",std::current_exception()); }
@@ -778,7 +797,7 @@ core::Result<void> Host::show(Host& parent,HostCallbacks callbacks){
     if(auto reserved=detail::reserve_child_close(parent.impl_->dispatch,callbacks.closed);!reserved)return reserved;
     impl_->dispatch->retire();impl_->dispatch=std::make_shared<detail::DispatchState>(impl_->options.task_capacity,&parent.impl_->dispatch->loop);
     impl_->options.event_loop=&parent.impl_->dispatch->loop;impl_->secondary=true;impl_->parent=parent.impl_.get();
-    impl_->application=parent.impl_->application;impl_->callbacks=std::move(callbacks);parent.impl_->children.push_back(impl_.get());
+    impl_->application=parent.impl_->application;impl_->callbacks=impl_->dispatch->protect(std::move(callbacks));parent.impl_->children.push_back(impl_.get());
     try{impl_->open_native();}catch(...){impl_->cleanup();return core::fail(core::ErrorCode::failed,"Cannot open secondary window",std::current_exception());}
     return {};
 }
@@ -786,19 +805,47 @@ core::Result<void> Host::choose_file(FileDialogOptions options,FileDialogComplet
     if(auto ready=impl_->ready();!ready)return ready;
     if(!completion||!detail::valid_dialog(options))return core::fail(core::ErrorCode::invalid_argument,"Invalid file dialog options");
     if(impl_->file_panel&&impl_->file_panel.sheetParent)return core::fail(core::ErrorCode::busy,"A file dialog is already open");
+    auto delivery=detail::reserve_file_dialog(impl_->dispatch,std::move(completion));
+    if(!delivery)return std::unexpected(delivery.error());
     NSSavePanel* panel=options.mode==FileDialogMode::save?NSSavePanel.savePanel:NSOpenPanel.openPanel;
+    if(!panel)return core::fail(core::ErrorCode::failed,"Cannot create file panel");
     if(options.mode!=FileDialogMode::save){auto open=(NSOpenPanel*)panel;open.canChooseFiles=options.mode==FileDialogMode::open;open.canChooseDirectories=options.mode==FileDialogMode::directory;open.allowsMultipleSelection=options.multiple;}
     panel.title=native_text(options.title);panel.nameFieldStringValue=native_text(options.filename);panel.canCreateDirectories=YES;
     if(!options.initial_directory.empty())panel.directoryURL=[NSURL fileURLWithPath:native_text(options.initial_directory)];
     NSMutableArray<NSString*>* types=[NSMutableArray new];for(const auto& filter:options.filters)for(const auto& ext:filter.extensions)[types addObject:native_text(ext)];
     if(types.count)panel.allowedFileTypes=types;
-    impl_->file_panel=panel;auto endpoint=std::weak_ptr(impl_->dispatch);auto owner=impl_.get();auto ui=executor();
-    [panel beginSheetModalForWindow:impl_->window completionHandler:^(NSModalResponse response){
-        auto active=endpoint.lock();if(!active||!active->accepting.load())return;
-        owner->file_panel=nil;FileDialogSelection result;result.canceled=response!=NSModalResponseOK;
-        if(!result.canceled){if([panel isKindOfClass:NSOpenPanel.class])for(NSURL* url in ((NSOpenPanel*)panel).URLs)result.paths.emplace_back(url.path.UTF8String);else if(panel.URL)result.paths.emplace_back(panel.URL.path.UTF8String);}
-        (void)ui.post([completion,result=std::move(result)]()mutable{completion(std::move(result));});
-    }];return {};
+    impl_->file_panel=panel;
+    const auto weak=std::weak_ptr(impl_.pin());
+    const auto reply=std::move(*delivery);
+    @try {
+        [panel beginSheetModalForWindow:impl_->window completionHandler:^(NSModalResponse response){
+            auto owner=weak.lock();
+            if(!owner||!owner->dispatch->accepting.load())return;
+            owner->file_panel=nil;
+            try {
+                FileDialogSelection result{.canceled=response!=NSModalResponseOK};
+                if(!result.canceled){
+                    NSArray<NSURL*>* urls=[panel isKindOfClass:NSOpenPanel.class]
+                        ? ((NSOpenPanel*)panel).URLs : (panel.URL ? @[panel.URL] : @[]);
+                    for(NSURL* url in urls) {
+                        const auto* path=url.isFileURL ? url.path.UTF8String : nullptr;
+                        if(!path || !*path) {
+                            reply(core::fail(core::ErrorCode::invalid_argument,"Invalid file panel path"));
+                            return;
+                        }
+                        result.paths.emplace_back(path);
+                    }
+                }
+                reply(std::move(result));
+            } catch (...) {
+                reply(core::fail(core::ErrorCode::failed,"File panel result failed",std::current_exception()));
+            }
+        }];
+    } @catch(NSException* error) {
+        impl_->file_panel=nil;
+        return core::fail(core::ErrorCode::failed,native_error(error));
+    }
+    return {};
 }
 core::Result<void> Host::window_action(WindowAction action){
     if(auto ready=impl_->ready();!ready)return ready;
@@ -997,7 +1044,7 @@ core::Result<WidgetMount> Host::mount_widgets(WidgetFactory factory, const Widge
             auto hooks=impl_->frame_hooks();hooks.window_geometry=[this](const WindowGeometry& value){return set_window_geometry(value);};
         try {
             auto replacement = std::make_shared<detail::WidgetState>([host=impl_.get()](runtime::Task work) {
-                host->guard([&] { if (host->phase == Impl::Phase::running) work(); });
+                host->guard([&] { if (host->phase == Impl::Phase::running) host->dispatch->event(work); });
             }, appearance,std::move(hooks));
             if (auto built = replacement->construct(std::move(factory)); !built) return std::unexpected(built.error());
             if (auto ready = impl_->ready(); !ready) return std::unexpected(ready.error());

@@ -34,6 +34,14 @@ int main() {
     }, [&] { ++wakes; });
     check(wakes == 1 && requests.take() == std::vector<std::string>{"/reentrant"},
           "A reentrant native request was left without another wakeup");
+    struct BrokenReceiver {
+        BrokenReceiver() = default;
+        BrokenReceiver(const BrokenReceiver&) { throw std::runtime_error("receiver unavailable"); }
+        void operator()(std::vector<std::string>) const {}
+    } unavailable;
+    check(requests.admit({"/copy"}),"Cannot queue receiver-copy case");
+    check(bool(requests.deliver(unavailable, [] {})) && requests.empty(),
+          "Copying a receiver escaped the delivery boundary");
     auto lifetime = std::make_shared<int>(7);
     std::weak_ptr<int> weak = lifetime;
     std::function<void(std::vector<std::string>)> handler;
@@ -44,4 +52,11 @@ int main() {
     check(requests.admit({"/close"}), "Cannot enqueue the close-during-callback case");
     requests.deliver(handler, [] {});
     check(weak.expired(), "The completed native callback retained its owner");
+    check(requests.admit({"/broken"}), "Cannot enqueue the failing callback");
+    requests.deliver([&](auto) {
+        (void)requests.admit({"/after"});
+        throw std::runtime_error("file event failure");
+    }, [&] { ++wakes; });
+    check(wakes == 2 && requests.take() == std::vector<std::string>{"/after"},
+          "Failed delivery stranded a later file request");
 }

@@ -2,6 +2,7 @@
 
 #include <iiSDKCore/Core/Text/Utf8.h>
 #include <cstddef>
+#include <exception>
 #include <string>
 #include <utility>
 #include <vector>
@@ -24,7 +25,8 @@ public:
             bytes += path.size();
         }
         if (bytes > maximum_bytes - bytes_) return false;
-        paths_.reserve(paths_.size() + paths.size());
+        try { paths_.reserve(paths_.size() + paths.size()); }
+        catch (...) { return false; }
         for (auto& path : paths) paths_.push_back(std::move(path));
         bytes_ += bytes;
         return true;
@@ -34,11 +36,24 @@ public:
         return std::exchange(paths_, {});
     }
     template<class Delivery, class Wake>
-    void deliver(Delivery delivery, Wake&& wake) {
+    std::exception_ptr deliver(Delivery&& receiver, Wake&& wake) noexcept {
         auto paths = take();
-        if (paths.empty()) return;
-        delivery(std::move(paths));
-        if (!empty()) std::forward<Wake>(wake)();
+        if (paths.empty()) return {};
+        std::exception_ptr failure;
+        try {
+            // Keep the receiver alive if delivery closes the host. Its copy
+            // constructor can itself fail, so copy only inside this boundary.
+            auto delivery=std::forward<Delivery>(receiver);
+            delivery(std::move(paths));
+        }
+        catch (...) { failure=std::current_exception(); }
+        // A receiver can admit another batch before throwing. It owns a
+        // separate wakeup and must never be replayed with the failed batch.
+        if (!empty()) {
+            try { std::forward<Wake>(wake)(); }
+            catch (...) { if (!failure) failure=std::current_exception(); }
+        }
+        return failure;
     }
     [[nodiscard]] bool empty() const noexcept { return paths_.empty(); }
     void clear() noexcept { paths_.clear(); bytes_ = 0; }

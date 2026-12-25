@@ -12,8 +12,12 @@ template<class T> void good(const T& r) {
         else throw std::runtime_error("Core frame task submission rejected");
     }
 }
-void display(bool fail) {
-    runtime::EventLoop events;runtime::FrameLoop frames(events,{.fixed_step=10ms});
+void display(bool fail, bool isolate=false) {
+    // The explicit strict driver must still trap propagation at the native
+    // boundary. Normal drivers retire only the failed tick and keep pumping.
+    runtime::EventLoop events(1024,fail && !isolate ? runtime::CallbackFailurePolicy::propagate
+                                                   : runtime::CallbackFailurePolicy::isolate);
+    runtime::FrameLoop frames(events,{.fixed_step=10ms});
     gui::Host host({.title="iiGUI display-synchronized Core frames",.event_loop=&events,.frame_loop=&frames});
     std::uint64_t updates=0,fixed=0,renders=0;runtime::Clock::duration elapsed{};bool closed=false;
     good(frames.add([&](const runtime::FrameContext& c) {
@@ -34,6 +38,13 @@ void display(bool fail) {
         // native frames; a wall timer cannot predict their delivery under load.
     },.closed=[&]{closed=true;}});
     check(closed,"Display host did not retire");
+    if(isolate) {
+        good(result);
+        auto stats=frames.stats();
+        check(updates==1 && stats.frames>=12 && stats.failed_ticks==1 &&
+              stats.failed_frames==0 && bool(events.take_failure()),"Frame failure stopped unrelated phases");
+        return;
+    }
     if(fail) { check(!result && result.error().cause && frames.stats().failed_frames==1,"Frame failure escaped native exception barrier");return; }
     good(result);auto stats=host.stats();good(stats);
     check(updates>=12 && fixed>0 && elapsed>0ms,"Native display source did not drive app/game frame phases");
@@ -65,6 +76,6 @@ void widgets() {
 }
 }
 int main(int argc,char** argv) {
-    try {const std::string name=argc>1?argv[1]:"display";if(name=="display") display(false);else if(name=="failure") display(true);else if(name=="contracts") contracts();else if(name=="widgets") widgets();else throw std::runtime_error("Unknown frame host test");}
+    try {const std::string name=argc>1?argv[1]:"display";if(name=="display") display(false);else if(name=="failure") display(true);else if(name=="isolation") display(true,true);else if(name=="contracts") contracts();else if(name=="widgets") widgets();else throw std::runtime_error("Unknown frame host test");}
     catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

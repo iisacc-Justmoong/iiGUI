@@ -31,7 +31,10 @@ struct CppWidget final {
     }
 };
 void shared_loop() {
-    runtime::Application app;
+    // The base application deliberately has no worker pool. Allocate the
+    // single serial worker this fixture submits to, then verify that its
+    // first failed read cannot suppress a later native update or exit code.
+    runtime::Application app({}, {.workers={.workers=1}});
     auto widget=std::make_shared<CppWidget>();
     bool closed=false,delivered=false;
     std::shared_ptr<gui::Host> host;
@@ -39,6 +42,7 @@ void shared_loop() {
     host=take(gui::attach_application(app,{}, {.opened=[&] {
         check(&take(host->event_loop()).get()==&app.event_loop(),"iiGUI created another app event loop");
         check(widget->attached==1,"Core did not activate C++ widget before opened callback");
+        check(bool(app.post([] { throw std::runtime_error("unavailable input"); })),"Failed work rejected");
         check(bool(app.post([&] {
             auto wrong=app.quit();
             check(!wrong && wrong.error().code==core::ErrorCode::wrong_executor,"Worker closed native app directly");
@@ -55,6 +59,7 @@ void shared_loop() {
     good(app.attach(gui::view_attachment("cpp-widget",host,widget)));
     auto result=app.exec();
     check(result && *result==4 && closed && delivered && widget->attached==1 && widget->detached==1,"Core GUI lifecycle incomplete");
+    check(app.workers().stats().failed==1,"Failed work was not recorded");
     check(ui.post([]{}).error==runtime::SubmitError::stopped,"Core app accepted delivery after teardown");
 }
 void failed_attachment() {

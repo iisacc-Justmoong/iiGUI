@@ -305,6 +305,17 @@ public:
     [[nodiscard]] core::Result<std::shared_ptr<PresentationSource>> presentation_source() const;
 private:
     struct Impl;
-    std::unique_ptr<Impl> impl_;
+    // Keep the handle one pointer wide. Native run and callback frames
+    // retain implementation data independently of the public Host object.
+    struct Storage final {
+        explicit Storage(std::shared_ptr<Impl> state)
+            : value(std::make_unique<std::shared_ptr<Impl>>(std::move(state))) {}
+        Impl* get() const noexcept { return value->get(); }
+        Impl* operator->() const noexcept { return get(); }
+        Impl& operator*() const noexcept { return *get(); }
+        std::shared_ptr<Impl> pin() const noexcept { return *value; }
+        std::unique_ptr<std::shared_ptr<Impl>> value;
+    };
+    Storage impl_;
 };
 } // namespace ii::gui

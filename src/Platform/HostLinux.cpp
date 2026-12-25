@@ -72,6 +72,8 @@ struct WakeGate final {
 }
 
 struct Host::Impl {
+    detail::NativeRetirement<Impl> retirement;
+
     enum class Phase { created, running, closing, closed };
     explicit Impl(HostOptions value) : options(detail::validate_options(std::move(value))),
         dispatch(std::make_shared<detail::DispatchState>(options.task_capacity, options.event_loop)),
@@ -201,13 +203,26 @@ struct Host::Impl {
     void ensure_cadence(){
         if(parent){parent->ensure_cadence();return;}if(cadence.pending())return;
         auto weak=std::weak_ptr<detail::DispatchState>(dispatch);
-        auto scheduled=dispatch->track(dispatch->loop.every(std::chrono::milliseconds(16),[this,weak]{auto endpoint=weak.lock();if(!endpoint||!endpoint->accepting.load())return;(void)endpoint->tasks.run([&]{guard([&]{if(frames())(void)frames()->step();if(widgets)widgets->present();auto active=children;for(auto* child:active)if(child->phase==Phase::running)child->drain();});});}));
+        auto scheduled=dispatch->track(dispatch->loop.every(std::chrono::milliseconds(16),[this,weak]{auto endpoint=weak.lock();if(!endpoint||!endpoint->accepting.load())return;(void)endpoint->tasks.run([&]{guard([&]{if(frames())(void)frames()->step();if(widgets)dispatch->event([&]{widgets->present();});auto active=children;for(auto* child:active)if(child->phase==Phase::running)child->drain();});});}));
         if(!scheduled)throw std::runtime_error("Cannot admit native frame cadence");cadence=scheduled.token;
     }
     detail::WidgetFrameHooks frame_hooks(){return {.frames=[this]()->core::Result<runtime::FrameLoop*>{if(!frames())motion_frames=std::make_unique<runtime::FrameLoop>(dispatch->loop);ensure_cadence();return frames();},.activity=[this](bool active){if(active)ensure_cadence();},.preferences=motion_preferences,.renderer=options.renderer,.events=[this]()->core::Result<runtime::EventLoop*>{return &dispatch->loop;},.presentations=presentations,.accessibility_changed=[this]{sync_accessibility();},.accessibility_value_changed=[this]{accessibility_layout_pending=true;if(gate)gate->signal();}};}
     void drain() noexcept {
+        const auto keep=retirement.pin();
+        if (retirement.requested()) {
+            if(phase==Phase::running)force_close();
+            if(parent && phase==Phase::closed)cleanup();
+            return;
+        }
+        // A child uses its parent's native wake, even when the normal
+        // shared event queue could not admit a close task.
+        for(std::size_t i=0;i<children.size();){
+            auto* child=children[i];
+            if(child->retirement.requested())child->drain();
+            if(i<children.size()&&children[i]==child)++i;
+        }
         if (phase != Phase::running || draining) return;
-        if(parent){guard([&]{if(!opened_delivered){opened_delivered=true;detail::deliver_host_opened(callbacks.opened);}for(int i=0;i<64&&phase==Phase::running&&display&&XPending(display);++i){XEvent event{};XNextEvent(display,&event);native_event(event);}if(widgets)widgets->present();if(std::exchange(accessibility_layout_pending,false))sync_accessibility();});return;}
+        if(parent){guard([&]{if(!opened_delivered){opened_delivered=true;detail::deliver_host_opened(callbacks.opened);}for(int i=0;i<64&&phase==Phase::running&&display&&XPending(display);++i){XEvent event{};XNextEvent(display,&event);native_event(event);}if(widgets)dispatch->event([&]{widgets->present();});if(std::exchange(accessibility_layout_pending,false))sync_accessibility();});return;}
         guard([&] {
             struct Reset final { bool& value; ~Reset() { value = false; } } reset{draining};
             draining = true;
@@ -217,8 +232,8 @@ struct Host::Impl {
                 detail::deliver_host_opened(callbacks.opened);
                 if (phase == Phase::running) { activity.open(); foreground.open(); }
             }
-            if (phase == Phase::running) activity.deliver();
-            if (phase == Phase::running) foreground.deliver();
+            if (phase == Phase::running) dispatch->event([&]{activity.deliver();});
+            if (phase == Phase::running) dispatch->event([&]{foreground.deliver();});
             if (phase == Phase::running) dispatch->loop.poll(options.budget);
             if (phase == Phase::running && dispatch->loop.state()==runtime::LoopState::stopped) force_close();
             if (phase == Phase::running) {
@@ -261,7 +276,7 @@ struct Host::Impl {
     }
     void paint() {
         text_dirty=false;
-        if (widgets) widgets->present();
+        if (widgets) dispatch->event([&]{widgets->present();});
     }
     bool owns_window(Window candidate) const {
         if (window && window==candidate && phase==Phase::running) return true;
@@ -286,11 +301,11 @@ struct Host::Impl {
         }
         if(event.type==PropertyNotify && event.xproperty.window==RootWindow(display,screen) && event.xproperty.atom==active_window_atom){read_activity();return;}
         if(event.type==PropertyNotify && event.xproperty.window==RootWindow(display,screen) && event.xproperty.atom==icc_profile_atom){
-            if(phase==Phase::running && opened_delivered && display_profile_handler)display_profile_handler();return;
+            if(phase==Phase::running && opened_delivered && display_profile_handler)dispatch->event(display_profile_handler);return;
         }
 #ifdef IIGUI_XRANDR
         if(randr_event_base && (event.type==randr_event_base+RRNotify || event.type==randr_event_base+RRScreenChangeNotify)){
-            if(phase==Phase::running && opened_delivered && display_profile_handler)display_profile_handler();return;
+            if(phase==Phase::running && opened_delivered && display_profile_handler)dispatch->event(display_profile_handler);return;
         }
 #endif
         if (canvas.native && canvas.native->native_event(&event)) return;
@@ -314,7 +329,7 @@ struct Host::Impl {
             state.visible = false;
             break;
         case ConfigureNotify: {
-            if (opened_delivered && display_profile_handler) display_profile_handler();
+            if (opened_delivered && display_profile_handler) dispatch->event(display_profile_handler);
             if (phase!=Phase::running) return;
             const Size size{event.xconfigure.width/state.backing_scale, event.xconfigure.height/state.backing_scale};
             const bool changed = size != state.size;
@@ -380,7 +395,8 @@ struct Host::Impl {
         title_native();
         gate->attach();
         if(!parent)dispatch->connect([wake=gate]() noexcept { wake->signal(); });
-        phase = Phase::running;
+        phase=Phase::running;
+        retirement.arm([wake=primary_host()->gate]{wake->signal();});
         if(!parent)detail::bind_desktop(display,window);
         if(options.frame_loop)ensure_cadence();
         if (detail::show_native_window(application_driver)) XMapWindow(display, window);
@@ -420,6 +436,7 @@ struct Host::Impl {
         }
     }
     void cleanup() {
+        const auto keep=retirement.finish();
         activity.close();
         if (parent) retire_foreground_window(); else foreground.close();
         dispatch->retire();
@@ -449,13 +466,14 @@ core::Result<std::shared_ptr<PresentationSource>> Host::presentation_source() co
     if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Presentation source requires host owner");
     return std::static_pointer_cast<PresentationSource>(impl_->presentations);
 }
-Host::Host(HostOptions options) : impl_(std::make_unique<Impl>(std::move(options))) {}
+Host::Host(HostOptions options) : impl_(std::make_shared<Impl>(std::move(options))) {impl_->retirement.bind(impl_.pin());}
 Host::~Host() {
-    if (!is_ui_thread() || impl_->phase == Impl::Phase::running || impl_->phase == Impl::Phase::closing)
-        std::terminate();
-    if (impl_->parent) impl_->cleanup();
-    impl_->presentations->close();impl_->dispatch->retire();
-    if (impl_->dispatch->owned_loop) impl_->dispatch->loop.request_stop();
+    impl_->dispatch->retire();
+    if(impl_->retirement.request())return;
+    // Idle or already detached. No native operation is permitted on a
+    // foreign thread and a borrowed event loop belongs to its caller.
+    impl_->presentations->close();
+    if(impl_->dispatch->owned_loop)impl_->dispatch->loop.request_stop();
     impl_->gate->detach();
 }
 UiExecutor Host::executor() const noexcept { return UiExecutor(impl_->dispatch); }
@@ -490,13 +508,14 @@ core::Result<void> Host::set_failure_handler(std::function<void(const core::Erro
     return {};
 }
 core::Result<void> Host::run(HostCallbacks callbacks) {
+    const auto impl_=this->impl_.pin();
     if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor, "Host::run requires its owning UI thread");
     if (impl_->phase != Impl::Phase::created)
         return core::fail(impl_->phase == Impl::Phase::running ? core::ErrorCode::busy : core::ErrorCode::closed,
                           "Host::run is single use and cannot reenter");
     if (active_host.test_and_set()) return core::fail(core::ErrorCode::busy, "iiGUI requires a standalone application host");
     struct Release final { ~Release() { active_host.clear(); } } release;
-    impl_->callbacks = std::move(callbacks);
+    impl_->callbacks=impl_->dispatch->protect(std::move(callbacks));
     try { impl_->open_native();impl_->accessibility=detail::AtSpiHost::create(executor(),impl_->options.title);
         if(impl_->accessibility&&!impl_->application_driver)impl_->accessible_window=impl_->accessibility->open(impl_->state.title,impl_->state.size,impl_->accessibility_origin());
         impl_->execute(); }
@@ -765,7 +784,7 @@ core::Result<void> Host::show(Host& parent,HostCallbacks callbacks){
     if(impl_->options.event_loop&&impl_->options.event_loop!=&parent.impl_->dispatch->loop)return core::fail(core::ErrorCode::invalid_argument,"Secondary windows must share their parent's EventLoop");
     if(impl_->options.frame_loop)return core::fail(core::ErrorCode::invalid_argument,"A secondary window manages its own display cadence");
     if(auto reserved=detail::reserve_child_close(parent.impl_->dispatch,callbacks.closed);!reserved)return reserved;
-    try{impl_->parent=parent.impl_.get();impl_->options.event_loop=&parent.impl_->dispatch->loop;impl_->dispatch=std::make_shared<detail::DispatchState>(impl_->options.task_capacity,impl_->options.event_loop);impl_->callbacks=std::move(callbacks);impl_->accessibility=parent.impl_->primary_host()->accessibility;parent.impl_->children.push_back(impl_.get());impl_->open_native();
+    try{impl_->parent=parent.impl_.get();impl_->options.event_loop=&parent.impl_->dispatch->loop;impl_->dispatch=std::make_shared<detail::DispatchState>(impl_->options.task_capacity,impl_->options.event_loop);impl_->callbacks=impl_->dispatch->protect(std::move(callbacks));impl_->accessibility=parent.impl_->primary_host()->accessibility;parent.impl_->children.push_back(impl_.get());impl_->open_native();
         if(impl_->accessibility)impl_->accessible_window=impl_->accessibility->open(impl_->state.title,impl_->state.size,impl_->accessibility_origin());parent.impl_->ensure_cadence();return {};}catch(...){impl_->cleanup();return core::fail(core::ErrorCode::failed,"Cannot open a native secondary window",std::current_exception());}
 }
 core::Result<WidgetMount> Host::mount_widgets(WidgetFactory factory){return mount_widgets(std::move(factory),WidgetAppearance{});}
@@ -773,19 +792,32 @@ core::Result<WidgetMount> Host::mount_widgets(WidgetFactory factory,const Widget
     if(auto ready=impl_->ready();!ready)return std::unexpected(ready.error());if(!factory)return core::fail(core::ErrorCode::invalid_argument,"Native widget factory is empty");if(impl_->mounting)return core::fail(core::ErrorCode::busy,"A widget factory is active");
     struct Reset final{bool& value;~Reset(){value=false;}}reset{impl_->mounting};impl_->mounting=true;
     try{
-            auto hooks=impl_->frame_hooks();hooks.window_geometry=[this](const WindowGeometry& value){return set_window_geometry(value);};auto replacement=std::make_shared<detail::WidgetState>([host=impl_.get()](runtime::Task work){host->guard([&]{if(host->phase==Impl::Phase::running)work();});},appearance,std::move(hooks));if(auto built=replacement->construct(std::move(factory));!built)return std::unexpected(built.error());
+            auto hooks=impl_->frame_hooks();hooks.window_geometry=[this](const WindowGeometry& value){return set_window_geometry(value);};auto replacement=std::make_shared<detail::WidgetState>([host=impl_.get()](runtime::Task work){host->guard([&]{if(host->phase==Impl::Phase::running)host->dispatch->event(work);});},appearance,std::move(hooks));if(auto built=replacement->construct(std::move(factory));!built)return std::unexpected(built.error());
         if(auto ready=impl_->ready();!ready)return std::unexpected(ready.error());
         detail::X11WidgetParent native{impl_->display,impl_->window,[host=impl_.get()]{return host->state.backing_scale;}};if(auto attached=replacement->attach(&native, detail::make_native_widget_surface);!attached)return std::unexpected(attached.error());
         if(auto committed=replacement->commit_window_properties();!committed)return std::unexpected(committed.error());
             impl_->canvas.clear();if(impl_->accessibility&&impl_->accessible_window)impl_->accessibility->clear(*impl_->accessible_window);if(impl_->widgets)impl_->widgets->close();impl_->widgets=std::move(replacement);auto published=impl_->widgets;published->commit_publication();if(auto alive=published->ready();!alive)return std::unexpected(alive.error());
-            if(impl_->widgets==published&&impl_->accessibility&&impl_->accessible_window)impl_->accessibility->publish(*impl_->accessible_window,published,[host=impl_.get()](runtime::Task task){host->guard([&]{if(host->phase==Impl::Phase::running)task();});});return WidgetMount(published);
+            if(impl_->widgets==published&&impl_->accessibility&&impl_->accessible_window)impl_->accessibility->publish(*impl_->accessible_window,published,[host=impl_.get()](runtime::Task task){host->guard([&]{if(host->phase==Impl::Phase::running)host->dispatch->event(task);});});return WidgetMount(published);
     }catch(...){return core::fail(core::ErrorCode::failed,"Native widget factory failed",std::current_exception());}
 }
 core::Result<void> Host::unmount_widgets(){if(auto ready=impl_->ready();!ready)return ready;if(impl_->mounting)return core::fail(core::ErrorCode::busy,"A widget factory is active");if(impl_->widgets){if(impl_->accessibility&&impl_->accessible_window)impl_->accessibility->clear(*impl_->accessible_window);impl_->widgets->close();impl_->widgets.reset();}return {};}
 core::Result<void> Host::unmount_widgets(const WidgetMount& expected){auto owner=expected.state_.lock();if(!owner)return core::fail(core::ErrorCode::closed,"Widget generation is closed");if(owner!=impl_->widgets)return core::fail(core::ErrorCode::invalid_argument,"Widget generation belongs to another host");return unmount_widgets();}
 core::Result<void> Host::choose_file(FileDialogOptions options,FileDialogCompletion completion){
     if(auto ready=impl_->ready();!ready)return ready;if(impl_->dialog)return core::fail(core::ErrorCode::busy,"A native file dialog is already open");
-    auto weak=std::weak_ptr<detail::DispatchState>(impl_->dispatch);auto opened=detail::native_file_dialog(reinterpret_cast<void*>(impl_->window),std::move(options),executor(),[host=impl_.get(),weak,completion=std::move(completion)](auto result)mutable{auto endpoint=weak.lock();if(!endpoint||!endpoint->accepting.load())return;host->dialog.reset();if(completion)completion(std::move(result));});if(!opened)return std::unexpected(opened.error());impl_->dialog=std::move(*opened);return {};
+    if(!completion||!detail::valid_dialog(options))return core::fail(core::ErrorCode::invalid_argument,"Invalid file dialog options");
+    auto delivery=detail::reserve_file_dialog(impl_->dispatch,
+        [weak=std::weak_ptr(impl_.pin()),completion=std::move(completion)](auto result)mutable{
+            auto host=weak.lock();
+            if(!host||!host->dispatch->accepting.load())return;
+            host->dialog.reset();
+            completion(std::move(result));
+        });
+    if(!delivery)return std::unexpected(delivery.error());
+    auto opened=detail::native_file_dialog(reinterpret_cast<void*>(impl_->window),
+        std::move(options),executor(),std::move(*delivery));
+    if(!opened)return std::unexpected(opened.error());
+    impl_->dialog=std::move(*opened);
+    return {};
 }
 
 }

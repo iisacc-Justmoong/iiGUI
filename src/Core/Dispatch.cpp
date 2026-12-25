@@ -7,8 +7,12 @@ runtime::Submission submit(const std::weak_ptr<detail::DispatchState>& endpoint,
     auto state = endpoint.lock();
     if (!state || !state->accepting.load(std::memory_order_acquire))
         return {{}, runtime::SubmitError::stopped};
-    auto producer=state->loop.sender();
-    return state->track(work(producer));
+    try {
+        return state->track(work(state->producer));
+    } catch (...) {
+        (void)state->producer.report_failure(std::current_exception());
+        return {{},runtime::SubmitError::unavailable};
+    }
 }
 template<class Callback>auto guarded(std::weak_ptr<detail::DispatchState> endpoint,Callback callback){
     return [endpoint,callback=std::move(callback)](auto&&... arguments)mutable{
@@ -39,7 +43,7 @@ runtime::Submission UiExecutor::every(runtime::Clock::duration interval, runtime
 bool UiExecutor::cancel(runtime::TaskToken token) const {
     auto state = state_.lock();
     if (!state) return false;
-    return state->loop.cancel(token);
+    return state->producer.cancel(token);
 }
 runtime::Submission UiExecutor::watch(io::Channel channel,io::Interest interest,
     runtime::IOReady ready,runtime::IOWatchOptions options) const {

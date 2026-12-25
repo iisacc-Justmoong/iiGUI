@@ -180,6 +180,8 @@ struct WakeGate final {
 }
 
 struct Host::Impl {
+    detail::NativeRetirement<Impl> retirement;
+
     enum class Phase { created, running, closing, closed };
     explicit Impl(HostOptions value) : options(detail::validate_options(std::move(value))),
         dispatch(std::make_shared<detail::DispatchState>(options.task_capacity, options.event_loop)),
@@ -379,7 +381,7 @@ struct Host::Impl {
         if(external_close_scheduled) return true;
         if(!external_close) return false;
         try {
-            const auto scheduled=external_close->schedule([this] {
+            const auto scheduled=external_close->schedule([this,keep=retirement.pin()] {
                 external_close_scheduled=false;
                 if(!external_callback_barrier.admit()) return;
                 auto callback=std::move(callbacks.closed);
@@ -430,7 +432,7 @@ struct Host::Impl {
         if(phase!=Phase::running)return;
         if(frames())(void)frames()->step();
         if(phase!=Phase::running)return;
-        if(parent)drain();else if(widgets)widgets->present();
+        if(parent)drain();else if(widgets)dispatch->event([&]{widgets->present();});
         auto active=children;
         for(auto* child:active)
             if(std::ranges::find(children,child)!=children.end()&&child->phase==Phase::running)
@@ -450,8 +452,21 @@ struct Host::Impl {
     }
     detail::WidgetFrameHooks frame_hooks(){return {.frames=[this]()->core::Result<runtime::FrameLoop*>{if(!frames())motion_frames=std::make_unique<runtime::FrameLoop>(dispatch->loop);return frames();},.activity=[this](bool active){auto* primary=primary_host();primary->frame_demand.motion(active);primary->ensure_cadence();},.preferences=motion_preferences,.renderer=options.renderer,.events=[this]()->core::Result<runtime::EventLoop*>{return &dispatch->loop;},.presentations=presentations,.transparent_background=embedded};}
     void drain() noexcept {
+        const auto keep=retirement.pin();
+        if (retirement.requested()) {
+            if(phase==Phase::running)force_close();
+            if(parent && phase==Phase::closed)cleanup();
+            return;
+        }
+        // A child uses its parent's native wake, even when the normal
+        // shared event queue could not admit a close task.
+        for(std::size_t i=0;i<children.size();){
+            auto* child=children[i];
+            if(child->retirement.requested())child->drain();
+            if(i<children.size()&&children[i]==child)++i;
+        }
         if (phase != Phase::running || draining) return;
-        if(parent){guard([&]{if(!opened_delivered){opened_delivered=true;detail::deliver_host_opened(callbacks.opened);}if(widgets)widgets->present();});return;}
+        if(parent){guard([&]{if(!opened_delivered){opened_delivered=true;detail::deliver_host_opened(callbacks.opened);}if(widgets)dispatch->event([&]{widgets->present();});});return;}
         guard([&] {
             struct Reset final { bool& value; ~Reset() { value = false; } } reset{draining};
             draining = true;
@@ -461,11 +476,11 @@ struct Host::Impl {
                 detail::deliver_host_opened(callbacks.opened);
                 if (phase == Phase::running) { activity.open(); foreground.open(); }
             }
-            if (phase == Phase::running) activity.deliver();
-            if (phase == Phase::running) foreground.deliver();
+            if (phase == Phase::running) dispatch->event([&]{activity.deliver();});
+            if (phase == Phase::running) dispatch->event([&]{foreground.deliver();});
             if (phase == Phase::running) dispatch->loop.poll(options.budget);
             if (phase == Phase::running && dispatch->loop.state()==runtime::LoopState::stopped) force_close();
-            if(phase==Phase::running&&widgets)widgets->present();
+            if(phase==Phase::running&&widgets)dispatch->event([&]{widgets->present();});
             if (phase == Phase::running) canvas.flush(state.backing_scale, state.size.height);
             arm_timer();
         });
@@ -474,7 +489,7 @@ struct Host::Impl {
         PAINTSTRUCT paint_state{};
         if (!BeginPaint(window, &paint_state)) return;
         struct End final { HWND window; PAINTSTRUCT& state; ~End() { EndPaint(window,&state); } } end{window,paint_state};
-        if (widgets) widgets->present();
+        if (widgets) dispatch->event([&]{widgets->present();});
     }
     void leave_native_callback() noexcept {
         if(external_callback_barrier.leave() && !schedule_external_close())
@@ -672,6 +687,7 @@ struct Host::Impl {
             gate->attach(window);
             dispatch->connect([wake=gate]() noexcept {wake->signal();});
             phase=Phase::running;
+        retirement.arm([wake=primary_host()->gate]{wake->signal();});
             external_previous_focus=GetFocus();
             external_parent_hook=std::make_unique<detail::Win32ParentHook>(external_parent,
                 [this](HWND h,UINT message,WPARAM w,LPARAM l){return external_parent_event(h,message,w,l);},this,
@@ -697,7 +713,8 @@ struct Host::Impl {
             throw native_error("Cannot size native GUI window");
         gate->attach(window);
         if(!parent)dispatch->connect([wake=gate]() noexcept { wake->signal(); });
-        phase = Phase::running;
+        phase=Phase::running;
+        retirement.arm([wake=primary_host()->gate]{wake->signal();});
         const bool show_window=detail::show_native_window(application_driver);
         if (show_window) {
             ShowWindow(window, SW_SHOWNORMAL);
@@ -737,6 +754,7 @@ struct Host::Impl {
         }
     }
     void cleanup() {
+        const auto keep=retirement.finish();
         remove_indicators();
         activity.close();
         if(parent)forget_foreground_window();else foreground.close();
@@ -778,13 +796,14 @@ core::Result<std::shared_ptr<PresentationSource>> Host::presentation_source() co
     if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Presentation source requires host owner");
     return std::static_pointer_cast<PresentationSource>(impl_->presentations);
 }
-Host::Host(HostOptions options) : impl_(std::make_unique<Impl>(std::move(options))) {}
+Host::Host(HostOptions options) : impl_(std::make_shared<Impl>(std::move(options))) {impl_->retirement.bind(impl_.pin());}
 Host::~Host() {
-    if (!is_ui_thread() || impl_->phase == Impl::Phase::running || impl_->phase == Impl::Phase::closing)
-        std::terminate();
-    if (impl_->parent) impl_->cleanup();
-    impl_->presentations->close();impl_->dispatch->retire();
-    if (impl_->dispatch->owned_loop) impl_->dispatch->loop.request_stop();
+    impl_->dispatch->retire();
+    if(impl_->retirement.request())return;
+    // Idle or already detached. No native operation is permitted on a
+    // foreign thread and a borrowed event loop belongs to its caller.
+    impl_->presentations->close();
+    if(impl_->dispatch->owned_loop)impl_->dispatch->loop.request_stop();
     impl_->gate->detach();
 }
 UiExecutor Host::executor() const noexcept { return UiExecutor(impl_->dispatch); }
@@ -819,13 +838,14 @@ core::Result<void> Host::set_failure_handler(std::function<void(const core::Erro
     return {};
 }
 core::Result<void> Host::run(HostCallbacks callbacks) {
+    const auto impl_=this->impl_.pin();
     if (!is_ui_thread()) return core::fail(core::ErrorCode::wrong_executor, "Host::run requires its owning UI thread");
     if (impl_->phase != Impl::Phase::created)
         return core::fail(impl_->phase == Impl::Phase::running ? core::ErrorCode::busy : core::ErrorCode::closed,
                           "Host::run is single use and cannot reenter");
     if (active_host.test_and_set()) return core::fail(core::ErrorCode::busy, "iiGUI requires a standalone application host");
     struct Release final { ~Release() { active_host.clear(); } } release;
-    impl_->callbacks = std::move(callbacks);
+    impl_->callbacks=impl_->dispatch->protect(std::move(callbacks));
     try { impl_->open_native(); impl_->execute(); }
     catch (const std::exception& error) {
         impl_->remember_failure(std::string("Cannot run Win32 GUI host: ")+error.what(), std::current_exception());
@@ -1025,7 +1045,7 @@ core::Result<void> Host::show_external(HostCallbacks callbacks){
     if(impl_->activity.has_handler() || impl_->foreground.has_handler())
         return core::fail(core::ErrorCode::invalid_argument,"The external application owns lifecycle notifications");
     impl_->external_application=true;
-    impl_->callbacks=std::move(callbacks);
+    impl_->callbacks=impl_->dispatch->protect(std::move(callbacks));
     try {
         impl_->external_close=std::make_unique<detail::Win32DeferredClose>();
         impl_->open_native();
@@ -1057,7 +1077,7 @@ core::Result<void> Host::attach_external(void* parent,HostCallbacks callbacks){
     if(impl_->activity.has_handler() || impl_->foreground.has_handler())
         return core::fail(core::ErrorCode::invalid_argument,"The external application owns lifecycle notifications");
     impl_->external_application=true;impl_->embedded=true;impl_->external_parent=window;
-    impl_->options.renderer=Renderer::native;impl_->callbacks=std::move(callbacks);
+    impl_->options.renderer=Renderer::native;impl_->callbacks=impl_->dispatch->protect(std::move(callbacks));
     try{
         impl_->external_close=std::make_unique<detail::Win32DeferredClose>();
         impl_->open_native();
@@ -1090,7 +1110,7 @@ core::Result<void> Host::show(Host& parent,HostCallbacks callbacks){
     if(impl_->options.event_loop&&impl_->options.event_loop!=&parent.impl_->dispatch->loop)return core::fail(core::ErrorCode::invalid_argument,"Secondary windows must share their parent's EventLoop");
     if(impl_->options.frame_loop)return core::fail(core::ErrorCode::invalid_argument,"A secondary window manages its own display cadence");
     if(auto reserved=detail::reserve_child_close(parent.impl_->dispatch,callbacks.closed);!reserved)return reserved;
-    try{impl_->parent=parent.impl_.get();impl_->options.event_loop=&parent.impl_->dispatch->loop;impl_->dispatch=std::make_shared<detail::DispatchState>(impl_->options.task_capacity,impl_->options.event_loop);impl_->callbacks=std::move(callbacks);parent.impl_->children.push_back(impl_.get());impl_->open_native();return {};}catch(...){impl_->cleanup();return core::fail(core::ErrorCode::failed,"Cannot open a native secondary window",std::current_exception());}
+    try{impl_->parent=parent.impl_.get();impl_->options.event_loop=&parent.impl_->dispatch->loop;impl_->dispatch=std::make_shared<detail::DispatchState>(impl_->options.task_capacity,impl_->options.event_loop);impl_->callbacks=impl_->dispatch->protect(std::move(callbacks));parent.impl_->children.push_back(impl_.get());impl_->open_native();return {};}catch(...){impl_->cleanup();return core::fail(core::ErrorCode::failed,"Cannot open a native secondary window",std::current_exception());}
 }
 core::Result<WidgetMount> Host::mount_widgets(WidgetFactory factory){return mount_widgets(std::move(factory),WidgetAppearance{});}
 core::Result<WidgetMount> Host::mount_widgets(WidgetFactory factory,const WidgetAppearance& appearance){
@@ -1099,7 +1119,7 @@ core::Result<WidgetMount> Host::mount_widgets(WidgetFactory factory,const Widget
     struct Reset final{bool& value;~Reset(){value=false;}}reset{impl_->mounting};impl_->mounting=true;
     try{
         auto hooks=impl_->frame_hooks();hooks.window_geometry=[this](const WindowGeometry& value){return set_window_geometry(value);};
-        auto replacement=std::make_shared<detail::WidgetState>([host=impl_.get()](runtime::Task work){host->guard([&]{if(host->phase==Impl::Phase::running)work();});},appearance,std::move(hooks));
+        auto replacement=std::make_shared<detail::WidgetState>([host=impl_.get()](runtime::Task work){host->guard([&]{if(host->phase==Impl::Phase::running)host->dispatch->event(work);});},appearance,std::move(hooks));
         if(auto built=replacement->construct(std::move(factory));!built)return std::unexpected(built.error());
         if(auto ready=impl_->ready();!ready)return std::unexpected(ready.error());
         auto composition=impl_->embedded_canvas;
@@ -1146,7 +1166,20 @@ core::Result<void> Host::unmount_widgets(){
 core::Result<void> Host::unmount_widgets(const WidgetMount& expected){auto owner=expected.state_.lock();if(!owner)return core::fail(core::ErrorCode::closed,"Widget generation is closed");if(owner!=impl_->widgets)return core::fail(core::ErrorCode::invalid_argument,"Widget generation belongs to another host");return unmount_widgets();}
 core::Result<void> Host::choose_file(FileDialogOptions options,FileDialogCompletion completion){
     if(auto ready=impl_->ready();!ready)return ready;if(impl_->dialog)return core::fail(core::ErrorCode::busy,"A native file dialog is already open");
-    auto weak=std::weak_ptr<detail::DispatchState>(impl_->dispatch);auto opened=detail::native_file_dialog(impl_->embedded?impl_->external_parent:impl_->window,std::move(options),executor(),[host=impl_.get(),weak,completion=std::move(completion)](auto result)mutable{auto endpoint=weak.lock();if(!endpoint||!endpoint->accepting.load())return;host->dialog.reset();if(completion)completion(std::move(result));});if(!opened)return std::unexpected(opened.error());impl_->dialog=std::move(*opened);return {};
+    if(!completion||!detail::valid_dialog(options))return core::fail(core::ErrorCode::invalid_argument,"Invalid file dialog options");
+    auto delivery=detail::reserve_file_dialog(impl_->dispatch,
+        [weak=std::weak_ptr(impl_.pin()),completion=std::move(completion)](auto result)mutable{
+            auto host=weak.lock();
+            if(!host||!host->dispatch->accepting.load())return;
+            host->dialog.reset();
+            completion(std::move(result));
+        });
+    if(!delivery)return std::unexpected(delivery.error());
+    auto opened=detail::native_file_dialog(impl_->embedded?impl_->external_parent:impl_->window,
+        std::move(options),executor(),std::move(*delivery));
+    if(!opened)return std::unexpected(opened.error());
+    impl_->dialog=std::move(*opened);
+    return {};
 }
 
 }

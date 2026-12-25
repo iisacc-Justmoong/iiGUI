@@ -29,7 +29,11 @@ public:
 // Events describe accepted presentation submissions, not scanout or GPU completion.
 class IIGUI_EXPORT PresentationStream final : public PresentationSource {
 public:
+    // Rejection is local to one frame by default. Terminal consumers can
+    // explicitly request closure on the first failed delivery.
+    enum class FailurePolicy { isolate, stop };
     PresentationStream();
+    PresentationStream(std::function<runtime::Submission(runtime::Task)> deferred, FailurePolicy);
     explicit PresentationStream(std::function<runtime::Submission(runtime::Task)> deferred);
     ~PresentationStream() override;
     PresentationStream(const PresentationStream&) = delete;

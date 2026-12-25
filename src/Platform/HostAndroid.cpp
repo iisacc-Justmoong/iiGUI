@@ -79,6 +79,8 @@ core::Result<int> run_android_application(android_app* native,std::function<core
 }
 
 struct Host::Impl final {
+    detail::NativeRetirement<Impl> retirement;
+
     enum class Phase {created,running,closing,closed};
     HostOptions options;
     std::shared_ptr<detail::DispatchState> dispatch;
@@ -221,7 +223,7 @@ struct Host::Impl final {
         }
     }
     void close()noexcept{
-        if(phase!=Phase::running)return;phase=Phase::closing;activity.close();foreground.close();frame_gate->owner=nullptr;dispatch->retire();
+        if(phase!=Phase::running)return;const auto keep=retirement.finish();phase=Phase::closing;activity.close();foreground.close();frame_gate->owner=nullptr;dispatch->retire();
         canvas.clear();if(widgets){widgets->close();widgets.reset();}
         state.visible=false;state.closed=true;presentations->close();surface.active=false;surface.window=nullptr;
         secondary_window.reset();surface.ime_parent.reset();phase=Phase::closed;
@@ -272,13 +274,14 @@ struct Host::Impl final {
         }
         if(widgets){const detail::AndroidSurfaceEvent event{detail::AndroidSurfaceEventKind::input,input};handled=widgets->native_event(&event)?1:0;}
     });return handled;}
-    void drain(){if(phase!=Phase::running||draining)return;if(close_pending){close();return;}guard([&]{
+    void drain(){if(phase!=Phase::running||draining)return;
+        const auto keep=retirement.pin();if(retirement.requested()){close();return;}if(close_pending){close();return;}guard([&]{
         secondary_events();if(close_pending)return;
         struct Reset final{bool& value;~Reset(){value=false;}} reset{draining};draining=true;++statistics.dispatches;update();
         if(!opened&&surface.active){opened=true;detail::deliver_host_opened(callbacks.opened);if(phase==Phase::running&&!close_pending){foreground.open();activity.open();}}
         if(!opened||phase!=Phase::running)return;
-        if(!close_pending)foreground.deliver();
-        if(!close_pending)activity.deliver();
+        if(!close_pending)dispatch->event([&]{foreground.deliver();});
+        if(!close_pending)dispatch->event([&]{activity.deliver();});
         if(close_pending||phase!=Phase::running)return;
         dispatch->loop.poll(options.budget);
         if(dispatch->loop.state()==runtime::LoopState::stopped){defer_close();return;}
@@ -294,9 +297,9 @@ struct Host::Impl final {
                 delivery.result=AndroidDocumentSelection{.canceled=true};
             }
             try{delivery.completion(std::move(delivery.result));}
-            catch(...){remember("Android document callback failed",std::current_exception());defer_close();}
+            catch(...){(void)dispatch->producer.report_failure(std::current_exception());}
         }
-        if(surface.active&&phase==Phase::running&&!close_pending){if(widgets)widgets->present();canvas.flush(surface.scale,state.size.height);}
+        if(surface.active&&phase==Phase::running&&!close_pending){if(widgets)dispatch->event([&]{widgets->present();});canvas.flush(surface.scale,state.size.height);}
     });
         if(close_pending){close();return;}
         auto active_children=children;
@@ -312,8 +315,17 @@ core::Result<std::shared_ptr<PresentationSource>> Host::presentation_source() co
     if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Presentation source requires host owner");
     return std::static_pointer_cast<PresentationSource>(impl_->presentations);
 }
-Host::Host(HostOptions options):impl_(std::make_unique<Impl>(std::move(options))){}
-Host::~Host(){if(!is_ui_thread())std::terminate();impl_->close();impl_->frame_gate->owner=nullptr;impl_->presentations->close();impl_->dispatch->retire();impl_->gate->detach();}
+Host::Host(HostOptions options):impl_(std::make_shared<Impl>(std::move(options))){impl_->retirement.bind(impl_.pin());}
+Host::~Host() {
+    impl_->dispatch->retire();
+    if(impl_->retirement.request())return;
+    // Idle or already detached. No native operation is permitted on a
+    // foreign thread and a borrowed event loop belongs to its caller.
+    impl_->presentations->close();
+    if(impl_->dispatch->owned_loop)impl_->dispatch->loop.request_stop();
+    impl_->gate->detach();
+    if(impl_->on_owner())impl_->frame_gate->owner=nullptr;
+}
 UiExecutor Host::executor()const noexcept{return UiExecutor(impl_->dispatch);}
 bool Host::is_ui_thread()const noexcept{return impl_->on_owner();}
 core::Result<void> Host::set_application_driver(bool enabled){if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Application driver requires the owner thread");if(impl_->phase!=Impl::Phase::created)return core::fail(core::ErrorCode::busy,"Application driver must be configured before run");if(enabled)return core::fail(core::ErrorCode::unsupported,"Android does not support an independent application driver");return {};}
@@ -331,6 +343,7 @@ core::Result<void> Host::set_failure_handler(std::function<void(const core::Erro
     return {};
 }
 core::Result<void> Host::run(HostCallbacks callbacks){
+    const auto impl_=this->impl_.pin();
     if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Android host requires its native Looper thread");
     if(impl_->phase!=Impl::Phase::created)return core::fail(core::ErrorCode::busy,"Android host is single use");
     auto* app=impl_->app;auto* previous=app->userData;const auto old_command=app->onAppCmd;const auto old_input=app->onInputEvent;
@@ -338,11 +351,11 @@ core::Result<void> Host::run(HostCallbacks callbacks){
     if(app->activityState==APP_CMD_START||app->activityState==APP_CMD_RESUME||app->activityState==APP_CMD_PAUSE)impl_->foreground.observe(true);
     else if(app->activityState==APP_CMD_STOP)impl_->foreground.observe(false);
     struct Restore final{android_app* app;void* data;decltype(android_app::onAppCmd) command;decltype(android_app::onInputEvent) input;~Restore(){app->userData=data;app->onAppCmd=command;app->onInputEvent=input;}} restore{app,previous,old_command,old_input};
-    impl_->callbacks=std::move(callbacks);app->userData=impl_.get();
+    impl_->callbacks=impl_->dispatch->protect(std::move(callbacks));app->userData=impl_.get();
     app->onAppCmd=[](android_app* app,std::int32_t value){static_cast<Impl*>(app->userData)->command(value);};
     app->onInputEvent=[](android_app* app,AInputEvent* value)->std::int32_t{return static_cast<Impl*>(app->userData)->input(value);};
     impl_->gate->attach(app->looper);impl_->dispatch->connect([wake=impl_->gate]()noexcept{wake->signal();});
-    impl_->phase=Impl::Phase::running;ANativeActivity_setWindowFlags(app->activity,AWINDOW_FLAG_FULLSCREEN,0);
+    impl_->phase=Impl::Phase::running;impl_->retirement.arm([wake=impl_->gate]{wake->signal();});ANativeActivity_setWindowFlags(app->activity,AWINDOW_FLAG_FULLSCREEN,0);
     while(impl_->phase==Impl::Phase::running&&!app->destroyRequested){
         android_poll_source* source=nullptr;
         // Before the first surface, only native lifecycle events can start the
@@ -384,9 +397,9 @@ core::Result<void> Host::show(Host& parent,AndroidSecondaryWindowKind kind,int d
             link->wake->signal();
             detail::wait_android_secondary_fence(admitted.fence);
         };
-        impl_->parent=parent.impl_.get();impl_->secondary_link=link;impl_->resumed=parent.impl_->resumed;impl_->phase=Impl::Phase::running;
+        impl_->parent=parent.impl_.get();impl_->secondary_link=link;impl_->resumed=parent.impl_->resumed;impl_->phase=Impl::Phase::running;impl_->retirement.arm([wake=impl_->gate]{wake->signal();});
         impl_->dispatch=std::make_shared<detail::DispatchState>(impl_->options.task_capacity,&parent.impl_->dispatch->loop);
-        impl_->surface.sender=impl_->dispatch->loop.sender();impl_->callbacks=std::move(callbacks);
+        impl_->surface.sender=impl_->dispatch->loop.sender();impl_->callbacks=impl_->dispatch->protect(std::move(callbacks));
         impl_->gate->attach(impl_->app->looper);impl_->dispatch->connect([wake=impl_->gate]()noexcept{wake->signal();});
         parent.impl_->children.push_back(link);
         auto started=start_android_secondary_window(std::move(request),std::move(events));
@@ -439,7 +452,7 @@ core::Result<WidgetMount> Host::mount_widgets(WidgetFactory factory,const Widget
     detail::MountTransaction transaction([this]()noexcept{if(impl_->phase!=Impl::Phase::running)return;impl_->guard([&]{if(impl_->widgets){const detail::AndroidSurfaceEvent event{detail::AndroidSurfaceEventKind::resize};(void)impl_->widgets->native_event(&event);impl_->widgets->present();}else if(impl_->canvas.frame){impl_->canvas.dirty=true;impl_->canvas.flush(impl_->surface.scale,impl_->state.size.height);}});});
     try{
         auto hooks=impl_->hooks();hooks.window_geometry=[this](const WindowGeometry& value){return set_window_geometry(value);};
-        auto replacement=std::make_shared<detail::WidgetState>([host=impl_.get()](runtime::Task task){host->guard([&]{if(host->phase==Impl::Phase::running&&!host->close_pending)task();});},appearance,std::move(hooks));
+        auto replacement=std::make_shared<detail::WidgetState>([host=impl_.get()](runtime::Task task){host->guard([&]{if(host->phase==Impl::Phase::running&&!host->close_pending)host->dispatch->event(task);});},appearance,std::move(hooks));
         if(auto result=replacement->construct(std::move(factory));!result)return std::unexpected(result.error());
         if(auto result=impl_->ready();!result)return std::unexpected(result.error());
         if(auto result=replacement->attach(&impl_->surface, detail::make_native_widget_surface);!result)return std::unexpected(result.error());

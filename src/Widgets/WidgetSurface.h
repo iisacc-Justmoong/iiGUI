@@ -10,15 +10,16 @@ namespace ii::gui::detail {
 #if defined(__linux__)
 struct X11WidgetParent final {void* display=nullptr;std::uintptr_t window=0;std::function<double()> scale;};
 #endif
-// A native void callback has no result channel. A bounded queue refusing
-// this event is recoverable. Never replay a possibly committed action or
-// turn backpressure into a host teardown. Preserve faults with a cause and
-// all other errors. Result-returning callers still see the original error.
-inline void finish_native_input(const core::Result<void>& result) {
+// Native callbacks cannot return errors to the OS. Report the original
+// cause once without throwing into a platform delegate or replaying input.
+// Callers of the result-returning widget API still receive the exact error.
+inline void finish_native_input(const core::Result<void>& result,
+                                const runtime::EventLoop::Sender& events = {}) noexcept {
     if (result) return;
     const auto& error=result.error();
-    if (error.code==core::ErrorCode::full && !error.cause) return;
-    throw std::runtime_error(error.message);
+    if (error.cause) { (void)events.report_failure(error.cause);return; }
+    try { throw std::runtime_error(error.message); }
+    catch (...) { (void)events.report_failure(std::current_exception()); }
 }
 // One OS input/presentation surface for an entire C++ widget tree. No OS
 // control, layout engine, hit test or control action is used for any widget.

@@ -114,6 +114,8 @@ extern "C" EMSCRIPTEN_KEEPALIVE void iigui_web_text_event(void* raw,std::uint32_
     }catch(...){parent->text_overflow.store(true,std::memory_order_release);if(parent->wake)detail::web_wake(*parent->wake);}
 }
 struct Host::Impl final {
+    detail::NativeRetirement<Impl> retirement;
+
     enum class Phase{created,running,closed};
     HostOptions options;std::shared_ptr<detail::DispatchState> dispatch;
     std::shared_ptr<PresentationStream> presentations=std::make_shared<PresentationStream>([this](runtime::Task task){return dispatch->loop.post(std::move(task));});
@@ -142,7 +144,7 @@ struct Host::Impl final {
     template<class F>void guard(F&& work)noexcept{try{work();}catch(...){if(!failure)failure=core::Error{core::ErrorCode::failed,"Web host callback failed",std::current_exception()};defer_close();}}
     void signal(){detail::web_wake(*wake);}
     void defer_close()noexcept{close_pending=true;dispatch->retire();dispatch->loop.request_stop();signal();}
-    void close()noexcept{if(phase!=Phase::running)return;phase=Phase::closed;activity.close();foreground.close();dispatch->retire();canvas.clear();if(widgets){widgets->close();widgets.reset();}state.visible=false;state.closed=true;presentations->close();surface.visible=false;dispatch->loop.request_stop();if(callbacks.closed)try{callbacks.closed();}catch(...){if(!failure)failure=core::Error{core::ErrorCode::failed,"Web close callback failed",std::current_exception()};}signal();}
+    void close()noexcept{if(phase!=Phase::running)return;const auto keep=retirement.finish();phase=Phase::closed;activity.close();foreground.close();dispatch->retire();canvas.clear();if(widgets){widgets->close();widgets.reset();}state.visible=false;state.closed=true;presentations->close();surface.visible=false;dispatch->loop.request_stop();if(callbacks.closed)try{callbacks.closed();}catch(...){if(!failure)failure=core::Error{core::ErrorCode::failed,"Web close callback failed",std::current_exception()};}signal();}
     void install_minimum(Size size){MAIN_THREAD_EM_ASM({
         /* IIGUI_CANVAS_MINIMUM_INSTALL_BEGIN */
         (function() {
@@ -194,8 +196,15 @@ struct Host::Impl final {
     void drain(double frame_time){guard([&]{
         if(failure||close_pending){defer_close();return;}
         if(resize_pending){resize_pending=false;resize();}
-        if(events.take_failure()||surface.accessibility_overflow.exchange(false,std::memory_order_acq_rel)||surface.text_overflow.exchange(false,std::memory_order_acq_rel)){failure=core::Error{core::ErrorCode::full,"Browser event admission failed"};defer_close();return;}
+        // Clear every producer flag in this drain. A rejected input must
+        // not tear down the Web host or discard the accepted prefix.
+        const bool rejected=events.take_failure();
+        const bool accessibility=surface.accessibility_overflow.exchange(false,std::memory_order_acq_rel);
+        const bool text=surface.text_overflow.exchange(false,std::memory_order_acq_rel);
+        if(rejected || accessibility || text)
+            dispatch->event([]{throw std::runtime_error("Browser event admission failed");});
         while(auto browser_event=events.pop()){
+            dispatch->event([&]{
             switch(browser_event->kind){
             case detail::WebHostEventKind::resize:resize();break;
             case detail::WebHostEventKind::visibility:
@@ -222,15 +231,16 @@ struct Host::Impl final {
                     (void)widgets->native_event(&event);
                 }break;
             }
+            });
             if(close_pending||phase!=Phase::running)return;
         }
-        if(opened)foreground.deliver();
+        if(opened)dispatch->event([&]{foreground.deliver();});
         if(close_pending||phase!=Phase::running)return;
-        if(opened)activity.deliver();
+        if(opened)dispatch->event([&]{activity.deliver();});
         if(close_pending||phase!=Phase::running)return;
         if(phase!=Phase::running||close_pending)return;++statistics.dispatches;dispatch->loop.poll(options.budget);if(dispatch->loop.state()==runtime::LoopState::stopped){defer_close();return;}
         if(frame_time>=0&&surface_visibility.visible(hidden)&&!lost){++statistics.display_callbacks;statistics.display_synced=true;if(last_frame>0)statistics.display_interval=std::chrono::duration_cast<runtime::Clock::duration>(std::chrono::duration<double,std::milli>(frame_time-last_frame));last_frame=frame_time;if(frames())(void)frames()->step();}
-        if(surface.visible&&!lost&&phase==Phase::running&&!close_pending){if(widgets)widgets->present();canvas.flush(surface.scale,surface.size.height);}
+        if(surface.visible&&!lost&&phase==Phase::running&&!close_pending){if(widgets)dispatch->event([&]{widgets->present();});canvas.flush(surface.scale,surface.size.height);}
     });if(close_pending)close();}
     static EM_BOOL mouse(int kind,const EmscriptenMouseEvent* e,void* raw){auto& self=*static_cast<Impl*>(raw);WidgetInput input;input.kind=kind==EMSCRIPTEN_EVENT_MOUSEDOWN?WidgetInputKind::pointer_down:kind==EMSCRIPTEN_EVENT_MOUSEUP?WidgetInputKind::pointer_up:kind==EMSCRIPTEN_EVENT_MOUSELEAVE?WidgetInputKind::pointer_leave:WidgetInputKind::pointer_move;input.x=e->targetX;input.y=e->targetY;input.buttons=e->buttons;input.shift=e->shiftKey;input.control=e->ctrlKey;input.alt=e->altKey;input.meta=e->metaKey;input.timestamp=e->timestamp/1000.;self.push(std::move(input));return EM_FALSE;}
     // DOM key location and repeat describe the press, while key describes
@@ -327,8 +337,15 @@ core::Result<std::shared_ptr<PresentationSource>> Host::presentation_source() co
     if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Presentation source requires host owner");
     return std::static_pointer_cast<PresentationSource>(impl_->presentations);
 }
-Host::Host(HostOptions options):impl_(std::make_unique<Impl>(std::move(options))){}
-Host::~Host(){if(!is_ui_thread()||impl_->phase==Impl::Phase::running)std::terminate();impl_->presentations->close();impl_->dispatch->retire();}
+Host::Host(HostOptions options):impl_(std::make_shared<Impl>(std::move(options))){impl_->retirement.bind(impl_.pin());}
+Host::~Host() {
+    impl_->dispatch->retire();
+    if(impl_->retirement.request())return;
+    // Idle or already detached. No native operation is permitted on a
+    // foreign thread and a borrowed event loop belongs to its caller.
+    impl_->presentations->close();
+    if(impl_->dispatch->owned_loop)impl_->dispatch->loop.request_stop();
+}
 UiExecutor Host::executor()const noexcept{return UiExecutor(impl_->dispatch);}
 bool Host::is_ui_thread()const noexcept{return impl_->on_owner();}
 core::Result<void> Host::set_application_driver(bool enabled){if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Application driver requires the owner thread");if(impl_->phase!=Impl::Phase::created)return core::fail(core::ErrorCode::busy,"Application driver must be configured before run");if(enabled)return core::fail(core::ErrorCode::unsupported,"Web does not support an independent application driver");return {};}
@@ -345,13 +362,15 @@ core::Result<void> Host::set_failure_handler(std::function<void(const core::Erro
     impl_->failure.set_handler(std::move(handler));
     return {};
 }
-core::Result<void> Host::run(HostCallbacks callbacks){if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Web Host requires its owner thread");if(impl_->phase!=Impl::Phase::created)return core::fail(core::ErrorCode::busy,"Host is single use");
+core::Result<void> Host::run(HostCallbacks callbacks){
+    const auto impl_=this->impl_.pin();
+    if(!is_ui_thread())return core::fail(core::ErrorCode::wrong_executor,"Web Host requires its owner thread");if(impl_->phase!=Impl::Phase::created)return core::fail(core::ErrorCode::busy,"Host is single use");
 #if defined(__EMSCRIPTEN_PTHREADS__)
     if(!web_requirements())return core::fail(core::ErrorCode::unsupported,"Browser requires OffscreenCanvas, worker requestAnimationFrame and Atomics.waitAsync");
 #else
     if(!web_requirements())return core::fail(core::ErrorCode::unsupported,"Browser requires a document and requestAnimationFrame");
 #endif
-    impl_->callbacks=std::move(callbacks);impl_->phase=Impl::Phase::running;
+    impl_->callbacks=impl_->dispatch->protect(std::move(callbacks));impl_->phase=Impl::Phase::running;impl_->retirement.arm([endpoint=impl_->dispatch]{endpoint->loop.request_stop();});
     try{impl_->surface.accessibility_enabled=MAIN_THREAD_EM_ASM_INT({const c=document.querySelector('#canvas');if(!c)throw new Error('iiGUI requires #canvas');c.tabIndex=0;c.style.touchAction='none';document.title=UTF8ToString($0);return c.hasAttribute('data-iigui-accessibility')?1:0;},impl_->state.title.c_str());
         impl_->install_minimum(impl_->options.minimum_size);impl_->resize();impl_->hidden=MAIN_THREAD_EM_ASM_INT({return document.hidden?1:0;});impl_->surface.visible=impl_->state.visible=impl_->surface_visibility.visible(impl_->hidden);impl_->activity.observe(!impl_->hidden);impl_->foreground.observe(!impl_->hidden);impl_->dispatch->connect([wake=impl_->wake]()noexcept{detail::web_wake(*wake);},{.monitor_io=false});impl_->callbacks_install();impl_->opened=true;detail::deliver_host_opened(impl_->callbacks.opened);if(impl_->phase==Impl::Phase::running&&!impl_->close_pending){impl_->foreground.open();impl_->activity.open();}double frame=-1;
         while(impl_->phase==Impl::Phase::running){const auto expected=impl_->wake->load(std::memory_order_acquire);impl_->drain(frame);if(impl_->phase!=Impl::Phase::running)break;const auto timeout=detail::deadline_timeout(impl_->dispatch->loop.next_deadline());frame=web_wait(impl_->wake.get(),expected,timeout,impl_->surface_visibility.visible(impl_->hidden)&&!impl_->lost&&(impl_->motion_clients||impl_->options.frame_loop));}
@@ -374,7 +393,7 @@ core::Result<void> Host::set_canvas(CanvasFrame frame){if(auto r=impl_->ready();
 core::Result<WidgetMount> Host::mount_widgets(WidgetFactory factory){return mount_widgets(std::move(factory),WidgetAppearance{});}
 core::Result<WidgetMount> Host::mount_widgets(WidgetFactory factory,const WidgetAppearance& appearance){if(auto r=impl_->ready();!r)return std::unexpected(r.error());if(!factory)return core::fail(core::ErrorCode::invalid_argument,"Empty widget factory");if(impl_->mounting)return core::fail(core::ErrorCode::busy,"Widget factory active");struct Reset{bool& value;~Reset(){value=false;}}reset{impl_->mounting};impl_->mounting=true;
     detail::MountTransaction transaction([this]()noexcept{if(impl_->phase!=Impl::Phase::running)return;impl_->guard([&]{if(impl_->widgets){const detail::WebSurfaceEvent event{detail::WebSurfaceEventKind::resize};(void)impl_->widgets->native_event(&event);impl_->widgets->present();}else if(impl_->canvas.frame){impl_->canvas.dirty=true;impl_->canvas.flush(impl_->surface.scale,impl_->surface.size.height);}});});
-    try{auto hooks=impl_->hooks();hooks.window_geometry=[this](const WindowGeometry& value){return set_window_geometry(value);};auto replacement=std::make_shared<detail::WidgetState>([host=impl_.get()](runtime::Task task){host->guard([&]{if(host->phase==Impl::Phase::running&&!host->close_pending)task();});},appearance,std::move(hooks));if(auto r=replacement->construct(std::move(factory));!r)return std::unexpected(r.error());if(auto r=impl_->ready();!r)return std::unexpected(r.error());if(auto r=replacement->attach(&impl_->surface, detail::make_native_widget_surface);!r)return std::unexpected(r.error());if(auto r=replacement->commit_window_properties();!r)return std::unexpected(r.error());if(auto r=impl_->ready();!r)return std::unexpected(r.error());impl_->canvas.clear();if(impl_->widgets)impl_->widgets->close();impl_->widgets=std::move(replacement);transaction.commit();auto published=impl_->widgets;published->commit_publication();if(auto alive=published->ready();!alive)return std::unexpected(alive.error());const detail::WebSurfaceEvent text_ready{detail::WebSurfaceEventKind::resize};(void)published->native_event(&text_ready);return WidgetMount(published);}catch(...){return core::fail(core::ErrorCode::failed,"Web widget mount failed",std::current_exception());}}
+    try{auto hooks=impl_->hooks();hooks.window_geometry=[this](const WindowGeometry& value){return set_window_geometry(value);};auto replacement=std::make_shared<detail::WidgetState>([host=impl_.get()](runtime::Task task){host->guard([&]{if(host->phase==Impl::Phase::running&&!host->close_pending)host->dispatch->event(task);});},appearance,std::move(hooks));if(auto r=replacement->construct(std::move(factory));!r)return std::unexpected(r.error());if(auto r=impl_->ready();!r)return std::unexpected(r.error());if(auto r=replacement->attach(&impl_->surface, detail::make_native_widget_surface);!r)return std::unexpected(r.error());if(auto r=replacement->commit_window_properties();!r)return std::unexpected(r.error());if(auto r=impl_->ready();!r)return std::unexpected(r.error());impl_->canvas.clear();if(impl_->widgets)impl_->widgets->close();impl_->widgets=std::move(replacement);transaction.commit();auto published=impl_->widgets;published->commit_publication();if(auto alive=published->ready();!alive)return std::unexpected(alive.error());const detail::WebSurfaceEvent text_ready{detail::WebSurfaceEventKind::resize};(void)published->native_event(&text_ready);return WidgetMount(published);}catch(...){return core::fail(core::ErrorCode::failed,"Web widget mount failed",std::current_exception());}}
 core::Result<void> Host::unmount_widgets(){if(auto r=impl_->ready();!r)return r;if(impl_->mounting)return core::fail(core::ErrorCode::busy,"Widget factory active");if(impl_->widgets){impl_->widgets->close();impl_->widgets.reset();}return {};}
 core::Result<void> Host::unmount_widgets(const WidgetMount& expected){auto owner=expected.state_.lock();if(!owner)return core::fail(core::ErrorCode::closed,"Widget generation retired");if(owner!=impl_->widgets)return core::fail(core::ErrorCode::invalid_argument,"Widget generation belongs to another host");return unmount_widgets();}
 core::Result<void> Host::clear_canvas(){if(auto r=impl_->ready();!r)return r;impl_->canvas.clear();return {};}

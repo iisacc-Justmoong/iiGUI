@@ -106,6 +106,32 @@ int main() {
         try{press();}catch(const std::runtime_error&){propagated=true;}
         check(propagated,"Unrelated input failure was hidden");
         tree->close(); check(observed->destroyed==1, "Closing the tree did not destroy its surface");
+
+        // The OS-facing route has a diagnostic channel. The same error
+        // must be inspectable without crossing the void native callback.
+        WidgetFrameHooks hooks;
+        hooks.events=[&]()->ii::core::Result<ii::runtime::EventLoop*>{return &loop;};
+        tree=std::make_shared<WidgetState>([](ii::runtime::Task task){task();},WidgetAppearance{},std::move(hooks));
+        good(tree->construct([](WidgetBuilder& b)->ii::core::Result<void>{
+            auto root=b.vstack({},"root");if(!root)return std::unexpected(root.error());
+            auto label=b.label(*root,"label",{.text="Hosted"});
+            return label ? ii::core::Result<void>{} : std::unexpected(label.error());
+        }));
+        good(tree->attach(nullptr,[&](void*,WidgetSurfaceCallbacks callbacks)->std::unique_ptr<WidgetSurface>{
+            native=std::move(callbacks);return std::make_unique<Surface>(observed);
+        }));
+        auto hosted=tree->find("root");
+        check(bool(hosted),"Hosted root unavailable");
+        unsigned downs=0;
+        good(hosted->set_input_handler([&](const WidgetInput& e)->ii::core::Result<bool>{
+            if(e.kind!=WidgetInputKind::pointer_down)return false;
+            if(++downs==1)return ii::core::fail(ii::core::ErrorCode::failed,"Hosted input failure");
+            return true;
+        }));
+        press();press();
+        check(downs==2 && loop.failure_count()==1 && loop.take_failure(),
+              "Hosted input failure escaped, disappeared or blocked the next press");
+        tree->close();
         return 0;
     } catch(const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

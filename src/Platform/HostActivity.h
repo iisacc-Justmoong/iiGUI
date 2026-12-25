@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <cstddef>
+#include <exception>
 #include <functional>
 #include <optional>
 #include <stdexcept>
@@ -40,13 +41,21 @@ public:
         if (delivering_ || closed_) return;
         delivering_=true;
         struct Reset final { bool& value; ~Reset(){value=false;} } reset{delivering_};
+        // The native wake is shared by the whole batch. Consume already
+        // accepted transitions even if an earlier receiver failed, then
+        // report the first error to the enclosing dispatch boundary.
+        std::exception_ptr failure;
+        const bool overflow=std::exchange(overflow_,false);
         for (std::size_t count=0; count!=capacity && !closed_; ++count) {
-            if (overflow_) throw std::runtime_error("Native activity queue overflow");
             auto value=take();
-            if (!value) return;
-            if (handler_) { auto handler=handler_; handler(*value); }
+            if (!value) break;
+            try { if (auto handler=handler_) handler(*value); }
+            catch (...) { if (!failure) failure=std::current_exception(); }
         }
-        if (!closed_ && (overflow_ || size_)) throw std::runtime_error("Native activity reentry limit exceeded");
+        const bool saturated=std::exchange(overflow_,false);
+        if (failure) std::rethrow_exception(failure);
+        if (overflow || saturated) throw std::runtime_error("Native activity queue overflow");
+        if (!closed_ && size_) throw std::runtime_error("Native activity reentry limit exceeded");
     }
     void close() noexcept {
         closed_ = true;

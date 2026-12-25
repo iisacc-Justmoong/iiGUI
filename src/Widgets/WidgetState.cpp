@@ -291,6 +291,17 @@ struct WidgetState::Impl final {
     std::vector<runtime::Task> publication_hooks;
     std::vector<runtime::Task> retirement_hooks;
     std::function<void(runtime::Task)> invoke;
+    // Bound once during surface attachment. Does not keep the host alive.
+    runtime::EventLoop::Sender native_events;
+    bool hosted_input=false;
+    // Synchronous surface adapters have a C++ caller and no diagnostic
+    // channel. Preserve their error contract. OS hosts always bind a weak
+    // sender, including when the receiving loop retires during input.
+    void finish_input(const core::Result<void>& result) const {
+        if(hosted_input) { finish_native_input(result,native_events);return; }
+        if(!result && (result.error().code!=core::ErrorCode::full || result.error().cause))
+            throw std::runtime_error(result.error().message);
+    }
     WidgetAppearance appearance;
     std::shared_ptr<FontDatabase> fonts;
     core::ObservableSubscription font_subscription;
@@ -1697,12 +1708,14 @@ core::Result<void> WidgetState::attach(void* parent, WidgetSurfaceFactory factor
         return core::fail(core::ErrorCode::out_of_range,"Initial menu selection must name a menu item");
     if(auto loaded=impl_->fonts->load_bundled_fonts();!loaded)return std::unexpected(loaded.error());
     auto weak=weak_from_this();
+    impl_->hosted_input=bool(impl_->frame_hooks.events);
+    if (auto events=event_loop(); events) impl_->native_events=events->get().sender();
     auto surface=factory(parent,WidgetSurfaceCallbacks{
         .frame=[weak](Size s) { auto owner=weak.lock(); return owner?owner->frame(s):CanvasFrame{}; },
-        .input=[weak](WidgetInput event) { if (auto owner=weak.lock()) { auto invoke=owner->impl_->invoke; invoke([owner,event=std::move(event)] { finish_native_input(owner->input(event)); }); } },
+        .input=[weak](WidgetInput event) { if (auto owner=weak.lock()) { auto invoke=owner->impl_->invoke; invoke([owner,event=std::move(event)] { owner->impl_->finish_input(owner->input(event)); }); } },
         .accessibility=[weak] { if (auto owner=weak.lock()) { auto r=owner->accessibility_snapshots(); if (r) return *r; } return std::vector<WidgetSnapshot>{}; },
         .lookup=[weak](std::string_view id) { if(auto owner=weak.lock()) { auto s=owner->accessibility_snapshot(id); if(s)return *s; } return WidgetSnapshot{}; },
-        .failure=[weak](std::exception_ptr error) { if(auto owner=weak.lock()) { auto invoke=owner->impl_->invoke; invoke([error] { std::rethrow_exception(error); }); } },
+        .failure=[weak](std::exception_ptr error) { if(auto owner=weak.lock()) { (void)owner->impl_->native_events.report_failure(std::move(error)); } },
         .text_content=[weak](std::string_view id,TextRange range)->core::Result<TextContent>{if(auto owner=weak.lock()){auto w=owner->find(id);if(!w)return std::unexpected(w.error());return w->text_content(range);}return core::fail(core::ErrorCode::closed,"Text surface closed");},
         .text_position=[weak](std::string_view id,double x,double y)->core::Result<std::size_t>{if(auto owner=weak.lock()){auto w=owner->find(id);if(!w)return std::unexpected(w.error());return w->text_position(x,y);}return core::fail(core::ErrorCode::closed,"Text surface closed");},
         .renderer=impl_->frame_hooks.renderer,.presentations=impl_->frame_hooks.presentations,
@@ -1726,9 +1739,9 @@ core::Result<void> WidgetState::attach(void* parent, WidgetSurfaceFactory factor
             return {};
         },
         .touch_scrollable=[weak](double x,double y){if(auto owner=weak.lock())return owner->touch_scrollable_at(x,y);return false;},
-        .touch_begin=[weak](double time){if(auto owner=weak.lock()){auto invoke=owner->impl_->invoke;invoke([owner,time]{finish_native_input(owner->touch_begin(time));});}},
-        .touch_end=[weak](double time){if(auto owner=weak.lock()){auto invoke=owner->impl_->invoke;invoke([owner,time]{finish_native_input(owner->touch_end(time));});}},
-        .touch_cancel=[weak]{if(auto owner=weak.lock()){auto invoke=owner->impl_->invoke;invoke([owner]{finish_native_input(owner->touch_cancel());});}},
+        .touch_begin=[weak](double time){if(auto owner=weak.lock()){auto invoke=owner->impl_->invoke;invoke([owner,time]{owner->impl_->finish_input(owner->touch_begin(time));});}},
+        .touch_end=[weak](double time){if(auto owner=weak.lock()){auto invoke=owner->impl_->invoke;invoke([owner,time]{owner->impl_->finish_input(owner->touch_end(time));});}},
+        .touch_cancel=[weak]{if(auto owner=weak.lock()){auto invoke=owner->impl_->invoke;invoke([owner]{owner->impl_->finish_input(owner->touch_cancel());});}},
         .viewport_changed=[weak]{if(auto owner=weak.lock();owner&&owner->impl_->active){auto invoke=owner->impl_->invoke;invoke([owner]{if(owner->impl_->active)owner->impl_->invalidate(true);});}}});
     if(!surface)return core::fail(core::ErrorCode::failed,"Widget surface factory returned no surface");
     impl_->resolved_font_family=surface->resolve_font_family(impl_->appearance.font_family);
@@ -2136,8 +2149,22 @@ core::Result<void> WidgetState::keyed_content(std::size_t i,std::vector<KeyedCon
     return content(i,std::move(factory),std::move(commit),replacing,namespace_root,true);
 }
 void WidgetState::close() noexcept {
+    if (impl_->owner!=std::this_thread::get_id()) {
+        // No foreign UI callbacks. An attached native host keeps a strong
+        // widget reference up to its owner-thread close. A headless tree
+        // can have its last handle released from a worker without a host.
+        try {
+            const auto sender=impl_->native_events;
+            if (auto owner=weak_from_this().lock()) {
+                (void)sender.post([owner=std::move(owner)]{owner->close();});
+            } else if(impl_->surface) {
+                auto surface=std::shared_ptr<Impl>(std::move(impl_));
+                (void)sender.post([surface=std::move(surface)]{});
+            }
+        } catch (...) {}
+        return;
+    }
     if (!impl_->active) return;
-    if (impl_->owner!=std::this_thread::get_id()) std::terminate();
     [[maybe_unused]] const auto retiring_owner = weak_from_this().lock();
     // Retiring an embedded anchor also retires any externally owned popup.
     try {
@@ -2150,7 +2177,7 @@ void WidgetState::close() noexcept {
         }
     } catch(...) {}
     impl_->cancel_touch_context();impl_->horizontal_gesture.reset();++impl_->horizontal_revision;
-    auto input_cancel=impl_->cancel_input_capture();auto invoke=impl_->invoke;impl_->active=false;
+    auto input_cancel=impl_->cancel_input_capture();auto invoke=std::move(impl_->invoke);impl_->active=false;
     std::erase_if(impl_->domain->popup_routes, [&](const auto &route) { return route.identity == impl_.get(); });
     impl_->font_subscription.reset();
     impl_->publication_hooks.clear();

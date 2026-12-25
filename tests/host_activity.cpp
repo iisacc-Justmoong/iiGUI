@@ -40,6 +40,17 @@ int main() {
     closing.deliver();
     check(calls==1 && !closing.has_handler(), "Closing from an activity callback did not revoke delivery");
 
+    ii::gui::detail::HostActivity burst;
+    int delivered=0;
+    burst.set_handler([&](bool value) {
+        if (value) throw std::runtime_error("first notification failed");
+        ++delivered;
+    });
+    burst.open(); burst.observe(true); burst.observe(false);
+    bool recorded=false;
+    try { burst.deliver(); } catch (const std::runtime_error&) { recorded=true; }
+    check(recorded && delivered==1 && !burst.take(),"failed transition stranded the next activity event");
+
     ii::gui::detail::HostActivity recursive;
     int recursive_calls=0;
     recursive.set_handler([&](bool value) { ++recursive_calls; recursive.observe(!value); });
@@ -54,4 +65,7 @@ int main() {
     bool rejected=false;
     try { overflow.deliver(); } catch (const std::runtime_error&) { rejected=true; }
     check(rejected,"Activity queue overflow silently dropped transitions");
+    check(!overflow.take(),"Activity overflow stranded admitted transitions");
+    overflow.observe(true);
+    check(overflow.take()==true,"Activity admission failed after saturation");
 }
