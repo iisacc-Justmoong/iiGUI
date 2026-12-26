@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/Architecture.md",
-    "sha256": "b6030f6c9c201129591ce279246198ab4a5d33d44d5780c6710fc690e9c8867a",
-    "bytes": 11967,
-    "line_count": 185,
+    "sha256": "ba37af16ace6f269fdeb70cd0091ff84abb0dcfedd13d4d2c4f9a6b4b0594201",
+    "bytes": 13075,
+    "line_count": 198,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -170,10 +170,10 @@
     },
     {
       "id": "b000021",
+      "kind": "list",
       "start_line": 59,
       "end_line": 61,
       "raw": "- Backend: macOS; Cross-thread wake: Retained CFRunLoopSource and CFRunLoopWakeUp; Deadline and native dispatch: One-shot CFRunLoopTimer; AppKit dispatch\n- Backend: Windows; Cross-thread wake: Auto-reset event and coalesced private window message; Deadline and native dispatch: MsgWaitForMultipleObjectsEx for event/input; WM_TIMER killed/rearmed per Core deadline, including native move/size modal loops\n- Backend: Linux; Cross-thread wake: Nonblocking CLOEXEC eventfd; workers never touch Display; Deadline and native dispatch: poll on the X connection and eventfd with a rounded-up Core deadline; at most 64 native events before another Core turn\n",
-      "kind": "list",
       "items": [
         {
           "marker": "-",
@@ -304,7 +304,7 @@
       "kind": "paragraph",
       "start_line": 118,
       "end_line": 123,
-      "raw": "Callback exceptions are captured and returned as a Core error, with the C++\nexception_ptr when available. They do not unwind across Objective-C/CF callback\nboundaries, Win32 window procedures or native event dispatch. Failure bypasses\na close veto to release the host. Initial native\nsetup failure also cleans partial resources, but does not promise `opened` or\n`closed` notifications for a window that never finished opening.\n"
+      "raw": "Native callback boundaries contain C++ exceptions. A failed resize or file-open\nnotification is recorded on the associated Core event loop. A failed close\nconfirmation vetoes that request. The next event can still be delivered.\nHost initialization and terminal lifecycle errors retain their Core result.\nInitial setup failure cleans partial resources and may occur before a window can\nemit either `opened` or `closed`.\n"
     },
     {
       "id": "b000038",
@@ -516,6 +516,111 @@
       "start_line": 181,
       "end_line": 185,
       "raw": "See [native rendering and Vulkan fallback](Renderers.md). Cocoa/AppKit and Win32\nremain the native window/text boundaries. The common Vulkan renderer creates\nplatform surfaces through private VulkanWindow implementations and retains\nthe same CanvasFrame/LVUI contracts. RendererChain owns the two concrete\nbackends, records failure reasons and switches once on native failure.\n"
+    },
+    {
+      "id": "b000062",
+      "kind": "blank",
+      "start_line": 186,
+      "end_line": 186,
+      "raw": "\n"
+    },
+    {
+      "id": "b000063",
+      "kind": "heading",
+      "start_line": 187,
+      "end_line": 187,
+      "raw": "## 파일 선택과 종료 중 전달\n",
+      "level": 2,
+      "title": "파일 선택과 종료 중 전달"
+    },
+    {
+      "id": "b000064",
+      "kind": "blank",
+      "start_line": 188,
+      "end_line": 188,
+      "raw": "\n"
+    },
+    {
+      "id": "b000065",
+      "kind": "list",
+      "start_line": 189,
+      "end_line": 191,
+      "raw": "- 파일 선택 요청은 네이티브 UI를 열기 전에 완료 전달 경로를 확보한다. 성공, 취소, 오류가 경합해도 먼저 도착한 결과만 소비한다. 완료 콜백에서 발생한 예외는 연결된 루프에 보고한다.\n- 호스트가 종료되면 그 호스트의 접수를 닫고 대기 작업을 취소한다. 다른 호스트와 공유한 루프의 작업을 종료하지 않는다. 늦게 전달된 네이티브 응답은 이미 해제된 호스트에 접근할 수 없다.\n- 작업을 등록한 다음 추적에 실패하면 잠금 밖에서 취소를 시도한다. 실행이 시작된 작업은 접수된 상태를 유지한다. 호출자가 같은 파일 작업을 중복 제출하는 일을 막기 위해서이다.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "파일 선택 요청은 네이티브 UI를 열기 전에 완료 전달 경로를 확보한다. 성공, 취소, 오류가 경합해도 먼저 도착한 결과만 소비한다. 완료 콜백에서 발생한 예외는 연결된 루프에 보고한다.",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "호스트가 종료되면 그 호스트의 접수를 닫고 대기 작업을 취소한다. 다른 호스트와 공유한 루프의 작업을 종료하지 않는다. 늦게 전달된 네이티브 응답은 이미 해제된 호스트에 접근할 수 없다.",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "작업을 등록한 다음 추적에 실패하면 잠금 밖에서 취소를 시도한다. 실행이 시작된 작업은 접수된 상태를 유지한다. 호출자가 같은 파일 작업을 중복 제출하는 일을 막기 위해서이다.",
+          "checked": null
+        }
+      ]
+    },
+    {
+      "id": "b000066",
+      "kind": "blank",
+      "start_line": 192,
+      "end_line": 192,
+      "raw": "\n"
+    },
+    {
+      "id": "b000067",
+      "kind": "thematic_break",
+      "start_line": 193,
+      "end_line": 193,
+      "raw": "---\n"
+    },
+    {
+      "id": "b000068",
+      "kind": "paragraph",
+      "start_line": 194,
+      "end_line": 194,
+      "raw": "수정: Codex (GPT-6) · 2026-12-26 00:09 KST · 네이티브 알림, 닫기 확인, 파일 선택 완료의 실패와 소유권을 구분한다.\n"
+    },
+    {
+      "id": "b000069",
+      "kind": "blank",
+      "start_line": 195,
+      "end_line": 195,
+      "raw": "\n"
+    },
+    {
+      "id": "b000070",
+      "kind": "heading",
+      "start_line": 196,
+      "end_line": 196,
+      "raw": "## 작성·변경 기록\n",
+      "level": 2,
+      "title": "작성·변경 기록"
+    },
+    {
+      "id": "b000071",
+      "kind": "blank",
+      "start_line": 197,
+      "end_line": 197,
+      "raw": "\n"
+    },
+    {
+      "id": "b000072",
+      "kind": "list",
+      "start_line": 198,
+      "end_line": 198,
+      "raw": "- 변경: Codex | 2026-12-26T00:09:13+09:00 | 네이티브 알림, 닫기 확인, 파일 선택 완료의 실패와 소유권을 구분한다.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-26T00:09:13+09:00 | 네이티브 알림, 닫기 확인, 파일 선택 완료의 실패와 소유권을 구분한다.",
+          "checked": null
+        }
+      ]
     }
   ],
   "outline": [
@@ -574,6 +679,22 @@
       "title": "Graphics API selection",
       "anchor": "graphics-api-selection",
       "start_line": 179
+    },
+    {
+      "block_id": "b000063",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "파일 선택과 종료 중 전달",
+      "anchor": "파일-선택과-종료-중-전달",
+      "start_line": 187
+    },
+    {
+      "block_id": "b000070",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "anchor": "작성변경-기록",
+      "start_line": 196
     }
   ],
   "indexes": {
@@ -607,20 +728,6 @@
         "context": "paragraph"
       },
       {
-        "block_id": "b000037",
-        "line": 119,
-        "text": "exception_ptr when available. They do not unwind across Objective-C/CF callback",
-        "basis": "lexical_match",
-        "context": "paragraph"
-      },
-      {
-        "block_id": "b000037",
-        "line": 123,
-        "text": "`closed` notifications for a window that never finished opening.",
-        "basis": "lexical_match",
-        "context": "paragraph"
-      },
-      {
         "block_id": "b000039",
         "line": 126,
         "text": "own work scopes and joins workers after `run()` returns. Workers must not wait",
@@ -640,6 +747,13 @@
         "text": "Use Host::request_close when veto behavior is required.",
         "basis": "lexical_match",
         "context": "paragraph"
+      },
+      {
+        "block_id": "b000065",
+        "line": 190,
+        "text": "- 호스트가 종료되면 그 호스트의 접수를 닫고 대기 작업을 취소한다. 다른 호스트와 공유한 루프의 작업을 종료하지 않는다. 늦게 전달된 네이티브 응답은 이미 해제된 호스트에 접근할 수 없다.",
+        "basis": "lexical_match",
+        "context": "list"
       }
     ],
     "commands": [],

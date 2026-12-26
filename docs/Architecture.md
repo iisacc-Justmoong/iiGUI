@@ -115,12 +115,12 @@ Callbacks cannot submit new work after that barrier. The wake source and timer
 are detached before native resources and delegates are released. Late weak
 endpoints reject instead of reviving the host.
 
-Callback exceptions are captured and returned as a Core error, with the C++
-exception_ptr when available. They do not unwind across Objective-C/CF callback
-boundaries, Win32 window procedures or native event dispatch. Failure bypasses
-a close veto to release the host. Initial native
-setup failure also cleans partial resources, but does not promise `opened` or
-`closed` notifications for a window that never finished opening.
+Native callback boundaries contain C++ exceptions. A failed resize or file-open
+notification is recorded on the associated Core event loop. A failed close
+confirmation vetoes that request. The next event can still be delivered.
+Host initialization and terminal lifecycle errors retain their Core result.
+Initial setup failure cleans partial resources and may occur before a window can
+emit either `opened` or `closed`.
 
 The host does not own background Runtime workers. The application closes its
 own work scopes and joins workers after `run()` returns. Workers must not wait
@@ -183,3 +183,16 @@ remain the native window/text boundaries. The common Vulkan renderer creates
 platform surfaces through private VulkanWindow implementations and retains
 the same CanvasFrame/LVUI contracts. RendererChain owns the two concrete
 backends, records failure reasons and switches once on native failure.
+
+## 파일 선택과 종료 중 전달
+
+- 파일 선택 요청은 네이티브 UI를 열기 전에 완료 전달 경로를 확보한다. 성공, 취소, 오류가 경합해도 먼저 도착한 결과만 소비한다. 완료 콜백에서 발생한 예외는 연결된 루프에 보고한다.
+- 호스트가 종료되면 그 호스트의 접수를 닫고 대기 작업을 취소한다. 다른 호스트와 공유한 루프의 작업을 종료하지 않는다. 늦게 전달된 네이티브 응답은 이미 해제된 호스트에 접근할 수 없다.
+- 작업을 등록한 다음 추적에 실패하면 잠금 밖에서 취소를 시도한다. 실행이 시작된 작업은 접수된 상태를 유지한다. 호출자가 같은 파일 작업을 중복 제출하는 일을 막기 위해서이다.
+
+---
+수정: Codex (GPT-6) · 2026-12-26 00:09 KST · 네이티브 알림, 닫기 확인, 파일 선택 완료의 실패와 소유권을 구분한다.
+
+## 작성·변경 기록
+
+- 변경: Codex | 2026-12-26T00:09:13+09:00 | 네이티브 알림, 닫기 확인, 파일 선택 완료의 실패와 소유권을 구분한다.
