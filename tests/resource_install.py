@@ -1,6 +1,8 @@
 """Confirm private/test resources never enter an installed SDK package."""
 from pathlib import Path, PureWindowsPath
 import os
+import json
+import hashlib
 import re
 import shutil
 import subprocess
@@ -46,7 +48,17 @@ try:
         raise RuntimeError(result.stdout + result.stderr)
     resources = stage / datadir / "iiGUI/resources"
     assert (resources / "native/Pretendard-Regular.ttf").is_file()
-    for name in (".state", ".recovery", "dependencies", "font-metadata"):
+    # The manifest and the two redistribution notices define the complete
+    # payload. Additional files in a developer's font directory are private.
+    font_data = json.loads((resources / "lvrs-native-appearance.json").read_text(encoding="utf-8"))
+    expected = {record["file"] for record in font_data["fonts"]} | {"Pretendard-OFL.txt", "Inter-OFL.txt"}
+    assert {item.name for item in (resources / "native").iterdir()} == expected
+    for record in font_data["fonts"]:
+        assert hashlib.sha256((resources / "native" / record["file"]).read_bytes()).hexdigest() == record["sha256"]
+    # An old application staging prefix may itself carry iiGUIConfigVersion
+    # and DLLs. Only the SDK's runtime assets belong to this resource tree.
+    assert not any(resources.rglob("*ConfigVersion.cmake")), "Nested SDK staged inside runtime resources"
+    for name in (".state", ".recovery", "dependencies", "font-metadata", "t", "fixtures"):
         assert not (resources / name).exists(), "Private or test resources installed: " + name
     assert not any(path.name.startswith(".") for path in resources.rglob("*")), "Hidden resource installed"
     assert (manifest.read_bytes() if manifest.is_file() else None) == prior_manifest, "Build install manifest changed"

@@ -1,10 +1,18 @@
 # iiGUI: Windows 빌드 및 실행
 
+## Windows x64 설치
+
+`SDK`를 포함하는 디렉터리의 PowerShell에서 `.\SDK\Windows\Install.ps1 --only iiGUI`을 실행한다. `--plan`을 추가하면 버전과 순서만 확인한다. [공통 설치 안내](../../Windows/README.md)에 외부 의존성, 설치 위치와 보고서 형식이 있다.
+
+설치되는 글꼴은 `lvrs-native-appearance.json`이 지정한 파일과 Inter·Pretendard 재배포 고지로 한정한다. 매니페스트 자체도 설치한다. 로컬 앱 스테이지, 다른 SDK의 CMake 설정과 임시 리소스는 포함하지 않는다. 설치 전용 빌드는 `IIGUI_HEADLESS_WIDGET_TEST_API=OFF`를 사용하고 같은 버전의 내부 위젯을 검사하는 CTest 빌드는 이를 명시적으로 켠다. 설치 리소스 테스트는 목록과 SHA-256을 대조한다.
+
+아래의 날짜별 실행 기록은 해당 시점의 결과이다. 현재 설치 결과의 근거는 이번 실행의 `installation.json`이며, 실행 검증은 별도 `verification.json`에서 확인한다.
+
 iiSDKCore Runtime 위에 Windows 네이티브 창과 이벤트 수명 주기를 제공하는 C++23 SDK이다.
 
 검증 기록 갱신: `2026-10-20T02:45:37+09:00`. 변경 전 소스 기준 commit: `e284ebd7fbec9d7998c44f4a5cbbf3b9025cf5a0`. 아래 결과는 이번 변경을 포함한 작업 트리의 검증이다.
 
-## 현재 검증 상태
+## 당시 검증 상태
 
 Release 빌드·실행 검사·설치를 완료하였다. 등록 검사 19개 중 19개 통과, 0개 실패, 0개 skip이다.
 
@@ -109,3 +117,10 @@ if ($LASTEXITCODE -ne 0) { throw '설치 실패' }
 - 프로젝트별 실행 로그와 JUnit은 같은 검증 디렉터리에 보관한다. 로그의 종료 코드, 실패·skip 목록과 실제 실행 범위를 함께 확인한다.
 
 전체 SDK의 실행·설치와 커밋 조건은 [공통 Windows 검증 도구](https://github.com/iisacc-Justmoong/SDK/blob/main/Windows/README.md)에서 재현한다. 원본 JSON·JUnit·상세 로그는 로컬 `Workspace/build/maintenance/20261019-221920-sdk-recovery/final/`에 보관하며 Git에는 포함하지 않는다. 이 프로젝트의 성공은 제품·다른 플랫폼·별도 계정 및 물리 장치의 실연동을 대신하지 않는다.
+
+---
+수정: Codex (GPT-6) · 2026-12-27 12:21 KST · Windows x64 일괄 설치 경로와 iiGUI의 패키지 검증 조건을 기록한다.
+
+## 작성·변경 기록
+
+- 변경: Codex | 2026-12-27T12:21:25+09:00 | Windows x64 일괄 설치 경로와 iiGUI의 패키지 검증 조건을 기록한다.

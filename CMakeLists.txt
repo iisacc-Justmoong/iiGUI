@@ -2367,10 +2367,12 @@ option(IIGUI_BUILD_EXAMPLES "Build native host examples" OFF)
 if(IIGUI_BUILD_EXAMPLES AND CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$")
     add_subdirectory(examples/HelloGUI)
 endif()
-install(DIRECTORY resources/ DESTINATION ${CMAKE_INSTALL_DATADIR}/iiGUI/resources
-    PATTERN ".*" EXCLUDE PATTERN "dependencies" EXCLUDE PATTERN "font-metadata" EXCLUDE
-    PATTERN "android-entry" EXCLUDE PATTERN "android-text" EXCLUDE PATTERN "android-pointer" EXCLUDE
-    PATTERN "android-global" EXCLUDE PATTERN "android-editor" EXCLUDE PATTERN "android-keyboard" EXCLUDE)
+# Application staging prefixes can contain an older copy of this entire
+# SDK. Publish the runtime font assets explicitly, without copying local
+# builds, web fixtures or recovery files into the exported package.
+list(TRANSFORM iiGUI_NATIVE_RESOURCE_FILES PREPEND "resources/native/" OUTPUT_VARIABLE _iigui_native_files)
+install(FILES ${_iigui_native_files} DESTINATION ${CMAKE_INSTALL_DATADIR}/iiGUI/resources/native)
+install(FILES "${_iigui_font_manifest}" DESTINATION ${CMAKE_INSTALL_DATADIR}/iiGUI/resources)
 
 # Instrumented native process startup is not a release-latency measurement.
 # Keep inner behavioral assertions; allow cold OS/GPU initialization to finish.
