@@ -6,6 +6,20 @@ int main(){
     ii::gui::AlertModel model;auto config=model.configuration();
     config.title="Title";config.message="Description";config.action_text={"Apply","Cancel",""};
     require(model.set_configuration(config)&&model.action_count()==2&&model.description()=="Description", "Alert input was rejected");
+    auto compact=model.layout(800,600,17,26);
+    require(compact&&compact->frame.width==256&&compact->frame.height==177&&compact->icon.width==44&&
+            compact->divider.height==0&&compact->actions[0].height==32,"Compact application alert metrics are missing");
+    auto short_window=model.layout(320,220,17,300);
+    require(short_window&&short_window->frame.y==24&&short_window->frame.height==172&&
+            short_window->actions[0].y>short_window->frame.height,"Long text should scroll within a centered frame");
+    auto small=config;small.preferred_width=220;
+    require(model.set_configuration(small)&&model.layout(800,600,17,26)->frame.width==220,
+            "The implicit minimum prevented a compact requested width");
+    // Keep exercising explicitly supplied legacy metrics, including nonzero separators.
+    config.preferred_width=500;config.content_top=46;config.content_bottom=36;config.text_padding=24;
+    config.icon_spacing=28;config.text_spacing=14;config.icon_extent=86;
+    config.metrics={24,14,56,44,18,18,12,28,32,.4,1};
+    require(model.set_configuration(config),"Explicit legacy metrics were rejected");
     auto layout=model.layout(800,600,26,26);
     require(layout&&layout->frame.width==500&&layout->frame.height==379&&layout->actions[0].x==257&&
             layout->actions[1].width==219&&layout->actions[0].y==291&&layout->actions[1].y==291&&

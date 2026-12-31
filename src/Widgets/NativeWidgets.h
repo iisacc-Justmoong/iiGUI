@@ -831,6 +831,9 @@ class IIGUI_EXPORT WidgetBuilder final {
 public:
     WidgetBuilder(const WidgetBuilder&) = delete;
     WidgetBuilder& operator=(const WidgetBuilder&) = delete;
+    // The owning host supplies shared, immutable application artwork at mount.
+    // No icon is a valid result, including in offscreen and embedded trees.
+    [[nodiscard]] core::Result<std::shared_ptr<const RasterImage>> application_icon() const;
     [[nodiscard]] core::Result<WidgetAppearance> appearance() const;
     [[nodiscard]] core::Result<WindowPropertiesTarget> window_properties() const;
     [[nodiscard]] core::Result<std::shared_ptr<MotionPreferences>> motion_preferences() const;

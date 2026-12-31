@@ -57,6 +57,31 @@ std::string native_error(NSException* error) {
     return reason ? reason : "AppKit exception";
 }
 
+// Rasterize the host's original artwork once, without dock overlays. AppKit is
+// confined to the owner thread and no native objects escape into the widget tree.
+std::shared_ptr<const RasterImage> application_artwork(NSImage* icon) {
+    if(!icon)return {};
+    @autoreleasepool {
+        @try {
+            constexpr NSInteger side=128;
+            NSBitmapImageRep* bitmap=[[NSBitmapImageRep alloc] initWithBitmapDataPlanes:nullptr
+                pixelsWide:side pixelsHigh:side bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES
+                isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:side*4 bitsPerPixel:32];
+            NSGraphicsContext* context=bitmap ? [NSGraphicsContext graphicsContextWithBitmapImageRep:bitmap] : nil;
+            if(!context)return {};
+            [NSGraphicsContext saveGraphicsState];
+            @try {
+                [NSGraphicsContext setCurrentContext:context];
+                [icon drawInRect:NSMakeRect(0,0,side,side) fromRect:NSZeroRect
+                      operation:NSCompositingOperationCopy fraction:1.0];
+            } @finally { [NSGraphicsContext restoreGraphicsState]; }
+            NSData* data=[bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+            if(!data.length)return {};
+            return png_image({static_cast<const std::uint8_t*>(data.bytes),data.length}).value_or(nullptr);
+        } @catch(NSException*) { return {}; }
+    }
+}
+
 // The immutable iiGUI image remains caller-owned; the returned AppKit image
 // owns its copied straight-alpha pixels and is confined to the UI thread.
 NSImage* native_indicator_image(const std::shared_ptr<const RasterImage>& source) {
@@ -167,6 +192,8 @@ struct Host::Impl {
     IIGUIAppCommand* status_command=nil;
     IIGUIAppCommand* status_action_command=nil;
     NSImage* indicator_original_icon=nil;
+    // Share a decoded snapshot across alerts belonging to this host only.
+    std::shared_ptr<const RasterImage> alert_artwork;
     NSString* indicator_original_badge=nil;
     bool indicator_saved=false;
     std::shared_ptr<IndicatorEpoch> indicator_epoch=std::make_shared<IndicatorEpoch>();
@@ -196,7 +223,12 @@ struct Host::Impl {
             .preferences=motion_preferences,
             .renderer=options.renderer,
             .events=[this]()->core::Result<runtime::EventLoop*>{return &dispatch->loop;},.presentations=presentations,
-            .transparent_background=embedded
+            .transparent_background=embedded,
+            .application_icon=[this] {
+                if(!alert_artwork)alert_artwork=application_artwork(
+                    indicator_saved ? indicator_original_icon : application.applicationIconImage);
+                return alert_artwork;
+            }
         };
     }
     void refresh_frames() {

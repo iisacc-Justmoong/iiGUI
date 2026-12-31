@@ -158,6 +158,10 @@ core::Result<WidgetSnapshot> Widget::snapshot() const {
 }
 WidgetMount::WidgetMount(std::weak_ptr<detail::WidgetState> state)
     : state_(std::move(state)), owner_(std::this_thread::get_id()) {}
+// Preserve the same owner-thread and lifetime checks as other builder services.
+core::Result<std::shared_ptr<const RasterImage>> WidgetBuilder::application_icon() const {
+    return state_->application_icon();
+}
 core::Result<WidgetAppearance> WidgetBuilder::appearance() const {return state_->appearance();}
 core::Result<WindowPropertiesTarget> WidgetBuilder::window_properties() const {
     auto value=state_->window_properties();if(!value)return std::unexpected(value.error());

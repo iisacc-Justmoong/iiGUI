@@ -61,6 +61,49 @@ std::wstring native_text(std::string_view text) {
     return result;
 }
 
+// Read the same executable icon resource as the window class. Render on
+// black and white to recover straight alpha for both masked and RGBA icons.
+// LR_SHARED keeps the icon with the module. The temporary DC and DIB never
+// leave the host thread and are released before creating the immutable raster.
+std::shared_ptr<const RasterImage> application_artwork(HINSTANCE instance) {
+    constexpr int side=128;
+    auto icon=static_cast<HICON>(LoadImageW(instance,MAKEINTRESOURCEW(1),IMAGE_ICON,side,side,LR_SHARED));
+    if(!icon)return {};
+    std::vector<std::uint8_t> rgba(side*side*4);
+    BITMAPINFO info{};
+    info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth=side;info.bmiHeader.biHeight=-side;
+    info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;
+    void* pixels=nullptr;
+    auto bitmap=CreateDIBSection(nullptr,&info,DIB_RGB_COLORS,&pixels,nullptr,0);
+    if(!bitmap)return {};
+    auto dc=CreateCompatibleDC(nullptr);
+    auto old=dc?SelectObject(dc,bitmap):nullptr;
+    const bool selected=old && old!=HGDI_ERROR;
+    const auto render=[&](std::uint8_t base){
+        auto* bytes=static_cast<std::uint8_t*>(pixels);
+        std::fill_n(bytes,rgba.size(),base);
+        return DrawIconEx(dc,0,0,icon,side,side,0,nullptr,DI_NORMAL)&&GdiFlush();
+    };
+    bool success=selected&&pixels&&render(0);
+    if(success){
+        auto* bytes=static_cast<std::uint8_t*>(pixels);
+        std::copy_n(bytes,rgba.size(),rgba.begin());
+        success=render(255);
+        if(success)for(std::size_t i=0;i<rgba.size();i+=4){
+            const int alpha=std::clamp(255+int(rgba[i])-int(bytes[i]),0,255);
+            std::swap(rgba[i],rgba[i+2]);
+            for(int c=0;c<3;++c)rgba[i+c]=alpha?static_cast<std::uint8_t>((std::min)(255,(rgba[i+c]*255+alpha/2)/alpha)):0;
+            rgba[i+3]=static_cast<std::uint8_t>(alpha);
+        }
+    }
+    if(selected)SelectObject(dc,old);
+    if(dc)DeleteDC(dc);
+    DeleteObject(bitmap);
+    if(!success)return {};
+    return rgba_image(side,side,std::move(rgba)).value_or(nullptr);
+}
+
 // The supplied RGBA raster remains caller-owned. The returned HICON is an
 // independent native copy and must be destroyed by its owner on the UI thread.
 HICON indicator_icon(const RasterImage& image) {
@@ -228,6 +271,8 @@ struct Host::Impl {
     std::shared_ptr<IndicatorEpoch> indicator_epoch=std::make_shared<IndicatorEpoch>();
     NOTIFYICONDATAW indicator_main{}, indicator_action{};
     bool indicator_main_present=false, indicator_action_present=false;
+    // Cache one immutable icon per executable host, independent of badges.
+    std::shared_ptr<const RasterImage> alert_artwork;
     HICON indicator_action_image=nullptr;
     HICON indicator_badge_image=nullptr;
     std::shared_ptr<const RasterImage> indicator_badge_source;
@@ -450,7 +495,11 @@ struct Host::Impl {
         auto scheduled=dispatch->track(dispatch->loop.every(std::chrono::milliseconds(16),[this,weak]{auto endpoint=weak.lock();if(!endpoint||!endpoint->accepting.load())return;(void)endpoint->tasks.run([&]{guard([&]{frame_tick();});});}));
         if(!scheduled)throw std::runtime_error("Cannot admit native frame cadence");cadence=scheduled.token;
     }
-    detail::WidgetFrameHooks frame_hooks(){return {.frames=[this]()->core::Result<runtime::FrameLoop*>{if(!frames())motion_frames=std::make_unique<runtime::FrameLoop>(dispatch->loop);return frames();},.activity=[this](bool active){auto* primary=primary_host();primary->frame_demand.motion(active);primary->ensure_cadence();},.preferences=motion_preferences,.renderer=options.renderer,.events=[this]()->core::Result<runtime::EventLoop*>{return &dispatch->loop;},.presentations=presentations,.transparent_background=embedded};}
+    detail::WidgetFrameHooks frame_hooks(){return {.frames=[this]()->core::Result<runtime::FrameLoop*>{if(!frames())motion_frames=std::make_unique<runtime::FrameLoop>(dispatch->loop);return frames();},.activity=[this](bool active){auto* primary=primary_host();primary->frame_demand.motion(active);primary->ensure_cadence();},.preferences=motion_preferences,.renderer=options.renderer,.events=[this]()->core::Result<runtime::EventLoop*>{return &dispatch->loop;},.presentations=presentations,.transparent_background=embedded,
+        .application_icon=[this]{
+            if(!alert_artwork)alert_artwork=application_artwork(instance);
+            return alert_artwork;
+        }};}
     void drain() noexcept {
         const auto keep=retirement.pin();
         if (retirement.requested()) {

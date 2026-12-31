@@ -17,6 +17,14 @@ namespace ii::gui {
 template<class Policy>
 class BasicMaterialGradient final {
     using Material=typename Policy::Material;
+    // This constant belongs to the cache's policy type. Apply it once to the
+    // composited alpha, leaving straight RGB and per-field coverage untouched.
+    // Older policies retain their original, fully visible gradient.
+    static constexpr double group_opacity=[] {
+        if constexpr(requires { Policy::group_opacity; })return double(Policy::group_opacity);
+        return 1.;
+    }();
+    static_assert(group_opacity>=0 && group_opacity<=1);
     struct Key final {
         double width,height,scale,padding_x,padding_y,intense,faint,accent_alpha;
         std::uint64_t source_revision;
@@ -65,7 +73,7 @@ public:
             for(unsigned y=0;y<h;++y)for(unsigned x=0;x<w;++x){
                 const auto offset=(std::size_t(y)*w+x)*4;
                 pixels[offset]=pixels[offset+1]=pixels[offset+2]=255;
-                pixels[offset+3]=static_cast<std::uint8_t>(std::lround(255*material.gradient_alpha(
+                pixels[offset+3]=static_cast<std::uint8_t>(std::lround(255*group_opacity*material.gradient_alpha(
                     (x+.5)*full_width/w-padding_x,(y+.5)*full_height/h-padding_y,width,height)));
             }
             auto image=ii::gui::rgba_image(w,h,std::move(pixels));if(!image)return std::unexpected(image.error());
@@ -119,7 +127,7 @@ public:
                     const auto encoded=(primary[channel]*b.primary+edge[channel]*b.edge)/b.alpha;
                     pixels[i*4+channel]=static_cast<std::uint8_t>(std::lround(255*std::clamp(encoded,0.,1.)));
                 }
-                pixels[i*4+3]=static_cast<std::uint8_t>(std::lround(255.*b.alpha/65535.));
+                pixels[i*4+3]=static_cast<std::uint8_t>(std::lround(255.*group_opacity*b.alpha/65535.));
             }
             auto image=ii::gui::rgba_image(w,h,std::move(pixels));if(!image)return std::unexpected(image.error());
             color_key_=color;color_image_=*image;return color_image_;

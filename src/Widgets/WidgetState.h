@@ -23,6 +23,8 @@ struct WidgetFrameHooks final {
     bool transparent_background=false;
     // Root external views coalesce this signal on their supplied event loop.
     std::function<void()> invalidated;
+    // Owner-thread provider. Descendant trees inherit the host's immutable artwork.
+    std::function<std::shared_ptr<const RasterImage>()> application_icon;
 };
 // The SDK does not install this internal header. Test-only shared packages may
 // export precisely the surface used by same-version headless widget harnesses;
@@ -47,6 +49,8 @@ public:
     [[nodiscard]] core::Result<void> begin_external_paint();
     void end_external_paint() noexcept;
     [[nodiscard]] core::Result<WidgetAppearance> appearance() const;
+    // A host without application artwork returns a successful empty pointer.
+    [[nodiscard]] core::Result<std::shared_ptr<const RasterImage>> application_icon() const;
     [[nodiscard]] core::Result<void> window_properties(WindowProperties);
     [[nodiscard]] core::Result<WindowProperties> window_properties() const;
     [[nodiscard]] core::Result<void> commit_window_properties();

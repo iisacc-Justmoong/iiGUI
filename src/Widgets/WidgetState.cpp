@@ -1139,7 +1139,23 @@ struct WidgetState::Impl final {
             const auto margin=centered?o.edge_margin:std::min(o.edge_margin,std::max(0.0,double(std::min(area.width,area.height))/2-1));
             const auto width=centered?(p.popover->fit_to_viewport?std::max(0.0,std::min({double(area.width)-margin*2,p.popover->maximum_width,std::max(p.popover->minimum_width,natural.width)})):std::min(p.popover->maximum_width,std::max(p.popover->minimum_width,std::min(natural.width,std::max(1.0,area.width-margin*2))))):std::min(natural.width,std::max(1.0,area.width-margin*2));
             double height=std::min(natural.height,std::max(1.0,area.height-margin*2));
-            if(centered){Size content;const auto inner=std::max(0.0,width-o.left_padding-o.right_padding);if(p.content_anchor==absent&&p.content_view&&!p.content_view->impl_->nodes.empty())content=p.content_view->impl_->measure_width(0,inner);for(auto child:n.children)if(!nodes[child].popup&&flow_visible(child)){content=measure_width(child,inner);break;}p.content_height=content.height;height=p.popover->height?p.popover->height:std::max(p.popover->minimum_height,content.height+*o.top_padding+*o.bottom_padding);}
+            if(centered){
+                Size content;
+                const auto inner=std::max(0.0,width-o.left_padding-o.right_padding);
+                if(p.content_anchor==absent&&p.content_view&&!p.content_view->impl_->nodes.empty())
+                    content=p.content_view->impl_->measure_width(0,inner);
+                for(auto child:n.children)if(!nodes[child].popup&&flow_visible(child)){
+                    content=measure_width(child,inner);
+                    break;
+                }
+                // Remeasurement after wrapping can exceed the original height.
+                // Only constrain the visible frame, preserving the scroll range.
+                p.content_height=content.height;
+                height=p.popover->height?p.popover->height:
+                    std::max(p.popover->minimum_height,content.height+*o.top_padding+*o.bottom_padding);
+                if(p.popover->fit_to_viewport)
+                    height=std::min(height,std::max(0.0,area.height-margin*2));
+            }
             const auto right=area.x+area.width-margin-p.anchor_x,left=p.anchor_x-area.x-margin,down=area.y+area.height-margin-p.anchor_y,up=p.anchor_y-area.y-margin;
             p.horizontal=right>=width?MenuDirection::right:left>=width?MenuDirection::left:left>right?MenuDirection::left:MenuDirection::right;
             p.vertical=down>=height?MenuDirection::down:up>=height?MenuDirection::up:up>down?MenuDirection::up:MenuDirection::down;
@@ -1498,6 +1514,12 @@ core::Result<std::size_t> WidgetState::prepare(Widget parent,std::string_view id
     if(container==WidgetKind::scroll_view&&!popup)for(auto child:impl_->nodes[parent.index_].children)if(!impl_->nodes[child].popup)return core::fail(core::ErrorCode::invalid_argument,"Scroll view accepts one content root");
     std::size_t depth=1; for(auto p=parent.index_;p!=absent;p=impl_->nodes[p].parent) if (++depth>64) return core::fail(core::ErrorCode::out_of_range,"Widget depth limit is 64");
     return parent.index_;
+}
+// Query only a live, owner-thread host. Headless trees never consult the OS.
+core::Result<std::shared_ptr<const RasterImage>> WidgetState::application_icon() const {
+    if(auto status=ready();!status)return std::unexpected(status.error());
+    const auto& provide=impl_->frame_hooks.application_icon;
+    return provide ? provide() : std::shared_ptr<const RasterImage>{};
 }
 core::Result<WidgetAppearance> WidgetState::appearance() const {if(auto r=ready();!r)return std::unexpected(r.error());return impl_->appearance;}
 core::Result<WindowProperties> WidgetState::window_properties() const {

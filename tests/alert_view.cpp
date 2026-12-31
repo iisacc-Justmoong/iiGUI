@@ -36,10 +36,14 @@ struct Source final:ii::gui::ButtonIconSource {
 int main(){
     using namespace ii::gui;
     unsigned publications=0;detail::WidgetFrameHooks hooks;hooks.accessibility_changed=[&]{++publications;};
+    const auto app=take(rgba_image(1,1,{20,40,60,255}));
+    hooks.application_icon=[app]{return app;};
     auto tree=std::make_shared<detail::WidgetState>([](ii::runtime::Task task){task();},WidgetAppearance{},hooks);
     auto host=take(tree->content_host({},"host",{800,600}));
     AlertInput input;input.configuration.show_icon=false;input.configuration.motion_enabled=false;
     input.configuration.title="Notice";input.configuration.action_text={"Apply","Cancel",""};
+    input.configuration.metrics.divider_thickness=1;
+    input.configuration.text_padding=24;
     input.configuration.palette.divider={1,0,0,1};
     input.style.title.font_size=26;input.style.title.line_height=26;input.style.title.font_weight=700;
     input.style.description.font_size=13;input.style.description.line_height=13;input.style.description.font_weight=500;
@@ -55,6 +59,25 @@ int main(){
     require(events==std::vector<int>{1,2},"Alert callback order changed");
     const auto painted=take(tree->drawing_snapshot({800,600}));const auto initial=take(root.snapshot()).bounds;
     const auto initial_height=initial.height;
+    // The centered host must limit the measured content after line wrapping.
+    // Excess copy stays reachable, as do the actions below it.
+    auto overflowing=input;
+    overflowing.configuration.message=std::string(600,'W');
+    good(alert->set_options(overflowing));
+    (void)take(tree->drawing_snapshot({320,220}));
+    const auto small=take(root.snapshot());
+    require(small.bounds.y==24&&small.bounds.height==172&&small.content_height>small.bounds.height,
+            "A tall Alert escaped the visible viewport after remeasurement");
+    good(tree->input({.kind=WidgetInputKind::scroll,.x=160,.y=110,.scroll_y=8192}));
+    (void)take(tree->drawing_snapshot({320,220}));
+    const auto scrolled=take(root.snapshot());
+    const auto last=take(primary.snapshot()).bounds;
+    require(scrolled.scroll_offset>0 && last.y>=small.bounds.y &&
+            last.y+last.height<=small.bounds.y+small.bounds.height,"Alert buttons outside the viewport could not be reached");
+    good(alert->set_options(input));
+    (void)take(tree->drawing_snapshot({800,600}));
+    require(take(root.snapshot()).bounds==initial&&take(root.snapshot()).scroll_offset==0,
+            "A short Alert retained the old extent or scroll position");
     auto divider=take(root.popup_content("alert.divider"));
     auto line=take(divider.snapshot()).bounds;
     require(line.width==initial.width-48&&line.height==1&&line.x==initial.x+24,
@@ -68,6 +91,25 @@ int main(){
     line=take(divider.snapshot()).bounds;
     require(line.width==take(root.snapshot()).bounds.width&&line.x==take(root.snapshot()).bounds.x,
             "The three-action alert did not extend its divider across the card");
+    good(alert->set_options(input));
+    // Real popup drawing must retain host artwork across action-count changes
+    // and restore it after an explicit image is removed.
+    const auto drawn=[&]{
+        const auto frame=take(tree->drawing_snapshot({800,600}));
+        for(const auto& layer:frame.overlays)for(const auto& image:layer.images)
+            if(image.image)return image.image;
+        return std::shared_ptr<const RasterImage>{};
+    };
+    auto with_icon=input;with_icon.configuration.show_icon=true;
+    good(alert->set_options(with_icon));
+    require(drawn()==app && take(root.snapshot()).bounds.height==initial_height+52,"Host artwork or spacing lost");
+    auto custom=with_icon;custom.icon=take(rgba_image(2,1,{1,2,3,255,4,5,6,255}));
+    good(alert->set_options(custom));require(drawn()==custom.icon,"Explicit image ignored");
+    with_icon.configuration.action_count=3;
+    good(alert->set_options(with_icon));require(drawn()==app,"Changing actions changed the application identity");
+    with_icon.configuration.action_count=2;with_icon.use_default_icon=false;
+    good(alert->set_options(with_icon));
+    require(!drawn()&&take(root.snapshot()).bounds.height==initial_height,"Missing image reserved a blank slot");
     good(alert->set_options(input));
     auto tall=input;tall.style.title.line_height=52;good(alert->set_options(tall));
     (void)take(tree->drawing_snapshot({800,600}));

@@ -18,6 +18,7 @@ struct Material {
 };
 struct Policy{using Material=::Material;inline static constexpr std::array<double,3> edge_rgb{.1,.5,1};
     static std::uint64_t geometry_revision(const Material& value){return value.revision;}};
+struct GroupPolicy final:Policy{static constexpr double group_opacity=.15;};
 // An injected policy can choose an edge for each material independently.
 struct DynamicPolicy{using Material=::Material;
     static std::array<double,3> edge_color(const Material& value){return value.edge;}
@@ -29,6 +30,14 @@ int main(){
     auto calls=material.alpha_calls;require(take(cache.render(material,20,10,1))==a&&material.alpha_calls==calls,"Unchanged mask was rerendered");
     auto first=take(cache.render_colored(material,20,10,1));calls=material.weights_calls;
     require(first&&take(cache.render_colored(material,20,10,1))==first&&material.weights_calls==calls,"Colored cache missed");
+    // Only alpha changes after the radial fields have been composited.
+    ii::gui::BasicMaterialGradient<GroupPolicy> grouped;
+    Material separate;
+    const auto panel=take(grouped.render_colored(separate,20,10,1));
+    const auto mask=take(grouped.render(separate,20,10,1));
+    require(panel->rgba()[3]==19&&mask->rgba()[3]==19&&first->rgba()[3]==128&&
+            panel->rgba()[0]==first->rgba()[0]&&panel->rgba()[1]==first->rgba()[1]&&
+            panel->rgba()[2]==first->rgba()[2],"Gradient group changed RGB or ignored its alpha");
     material.color.red=.6;auto second=take(cache.render_colored(material,20,10,1));
     require(second!=first&&material.weights_calls==calls,"Accent change recomputed gradient geometry");
     ++material.revision;auto revised=take(cache.render_colored(material,20,10,1));

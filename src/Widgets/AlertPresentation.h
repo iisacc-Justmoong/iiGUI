@@ -14,15 +14,18 @@ struct AlertPresentation final {
         return {value.red,value.green,value.blue,value.alpha};
     }
     template<class Background,class Border>[[nodiscard]] static ImageInput icon(
-            std::shared_ptr<const RasterImage> image,double extent,unsigned actions,const Background& background,const Border& border){
+            std::shared_ptr<const RasterImage> image,double extent,unsigned /*actions*/,const Background& background,const Border& border){
         ImageInput result;result.image=std::move(image);auto& value=result.configuration;
-        value.width=value.height=extent;value.padding=extent*(actions==3?15./86:11./86);
-        value.corner_radius=extent*28./86;value.border_width=1;value.background=color(background);value.border=color(border);
+        // Application artwork owns its own mask and padding. Contain preserves
+        // the complete artwork, including transparent and non-square images.
+        value.width=value.height=extent;
+        if(background.alpha>0)value.background=color(background);
+        if(border.alpha>0){value.border_width=1;value.border=color(border);}
         value.fit=ImageFit::contain;value.allow_empty=true;return result;
     }
     template<class Encoded>[[nodiscard]] static LabelOptions title(std::string text,const Encoded& color_value){
-        return {.text=std::move(text),.font_size=26,.selectable=false,.role=TextRole::title,.color=color(color_value),
-                .alignment=TextAlignment::center,.line_height=26,.font_weight=700};
+        return {.text=std::move(text),.font_size=17,.selectable=false,.role=TextRole::header,.color=color(color_value),
+                .alignment=TextAlignment::center,.line_height=17,.font_weight=600};
     }
     template<class Encoded>[[nodiscard]] static LabelOptions description(std::string text,const Encoded& color_value){
         return {.text=std::move(text),.font_size=13,.selectable=false,.role=TextRole::body,.color=color(color_value),

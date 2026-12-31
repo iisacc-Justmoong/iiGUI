@@ -22,7 +22,7 @@
 
 namespace ii::gui {
 struct AlertStyle final {
-    LabelOptions title{.font_size=26,.selectable=false,.role=TextRole::title,.alignment=TextAlignment::center,.line_height=26,.font_weight=700};
+    LabelOptions title{.font_size=17,.selectable=false,.role=TextRole::header,.alignment=TextAlignment::center,.line_height=17,.font_weight=600};
     LabelOptions description{.font_size=13,.selectable=false,.role=TextRole::body,.alignment=TextAlignment::center,.line_height=13,.font_weight=500};
     ImageConfiguration icon;
     std::array<AlertButtonOptions,3> actions;
@@ -35,6 +35,8 @@ struct AlertInput final {
     std::shared_ptr<const ButtonIconSource> icon_source;
     std::int64_t icon_revision=0;
     AlertStyle style;
+    // Explicit images and named assets take precedence over the owning host.
+    bool use_default_icon=true;
     friend bool operator==(const AlertInput&,const AlertInput&)=default;
 };
 struct AlertCallbacks final {
@@ -61,6 +63,7 @@ struct DefaultAlertHostPolicy final {
             if(!image)return std::unexpected(image.error());result.image=*image;
         }
         result.configuration=input.style.icon;result.configuration.width=result.configuration.height=c.icon_extent;
+        if(!result.configuration.fit)result.configuration.fit=ImageFit::contain;
         result.configuration.allow_empty=true;return result;
     }
     [[nodiscard]] static core::Result<ButtonConfiguration> action(const Input& input,const Model& model,unsigned index) {
@@ -100,6 +103,8 @@ class BasicNativeAlert final {
     using Snapshot = std::shared_ptr<const Prepared>;
     struct State final {
         AlertInput authored;
+        // Keep fallback artwork separate so removing an override restores it.
+        std::shared_ptr<const RasterImage> application_icon;
         Snapshot prepared;
         std::shared_ptr<NativeIconCache> icons=std::make_shared<NativeIconCache>();
         ii::gui::Widget root, content, title, description;
@@ -136,7 +141,7 @@ class BasicNativeAlert final {
         value.accessibility_name = c.accessibility_name;
         value.placement = ii::gui::PopoverPlacement::centered;
         value.minimum_width = c.minimum_width; value.maximum_width = c.maximum_width;
-        value.fit_to_viewport = true; value.opaque_base = false;
+        value.fit_to_viewport = true; value.clip_content = true; value.opaque_base = false;
         value.cylinder = c.shape == AlertShape::cylinder;
         value.backdrop_color = host_color(c.palette.backdrop);
         value.border_width = c.border_width; value.border_color = host_color(c.palette.border);
@@ -154,7 +159,8 @@ class BasicNativeAlert final {
         return value;
     }
 
-    [[nodiscard]] static ii::core::Result<Snapshot> prepare(const AlertInput& input,NativeIconCache& icons) {
+    [[nodiscard]] static ii::core::Result<Snapshot> prepare(const AlertInput& input,NativeIconCache& icons,
+            const std::shared_ptr<const RasterImage>& application_icon) {
         if(!AlertModel::validate(input.configuration)||!Policy::valid_input(input))
             return ii::core::fail(ii::core::ErrorCode::invalid_argument,"Invalid alert configuration");
         try {
@@ -163,8 +169,18 @@ class BasicNativeAlert final {
                 return ii::core::fail(ii::core::ErrorCode::invalid_argument,"Invalid alert configuration");
             prepared->title=Policy::title_options(input,prepared->model.configuration());
             prepared->description=Policy::description_options(input,prepared->model);
-            auto icon=Policy::prepare_icon(input,prepared->model,icons);
+            // Resolve against the immutable host snapshot without changing the
+            // caller's options. A missing or suppressed image takes no space.
+            auto& effective=prepared->input;
+            if(effective.configuration.show_icon && effective.use_default_icon &&
+               !effective.icon && effective.icon_name.empty())effective.icon=application_icon;
+            auto icon=Policy::prepare_icon(effective,prepared->model,icons);
             if(!icon)return std::unexpected(icon.error());prepared->icon=std::move(*icon);
+            if(effective.configuration.show_icon && !prepared->icon.image){
+                effective.configuration.show_icon=false;
+                if(!prepared->model.set_configuration(effective.configuration))
+                    return ii::core::fail(ii::core::ErrorCode::invalid_argument,"Invalid icon-free alert");
+            }
             for(unsigned index=0;index<3;++index){
                 auto action=Policy::action(input,prepared->model,index);
                 if(!action)return std::unexpected(action.error());prepared->actions[index]=std::move(*action);
@@ -263,8 +279,11 @@ public:
             AlertInput input = {}, NativeAlertCallbacks callbacks = {}) {
         try {
             auto state=std::make_shared<State>();std::optional<Snapshot> prepared;std::uint64_t source_revision=0;
+            auto artwork=builder.application_icon();
+            if(!artwork)return std::unexpected(artwork.error());
+            state->application_icon=std::move(*artwork);
             for(unsigned attempt=0;attempt<4;++attempt){
-                const auto before=Policy::source_revision(input);auto candidate=prepare(input,*state->icons);
+                const auto before=Policy::source_revision(input);auto candidate=prepare(input,*state->icons,state->application_icon);
                 if(Policy::source_revision(input)!=before)continue;
                 if(!candidate)return std::unexpected(candidate.error());
                 prepared=std::move(*candidate);source_revision=before;break;
@@ -336,7 +355,7 @@ public:
             if (auto retained = builder.retain(state); !retained) return std::unexpected(retained.error());
             if (auto published = builder.on_publish([weak] { if (auto state = weak.lock()) state->live = true; }); !published) return std::unexpected(published.error());
             if (auto retired = builder.on_retire([weak] { if (auto state = weak.lock()) {
-                    state->live=false;state->retired=true;state->prepared.reset();state->icons.reset();state->authored=AlertInput{};
+                    state->live=false;state->retired=true;state->prepared.reset();state->icons.reset();state->application_icon.reset();state->authored=AlertInput{};
                     state->callbacks={};state->icon.reset();state->divider.reset();for(auto& action:state->actions)action.reset();
                 }}); !retired) return std::unexpected(retired.error());
             return BasicNativeAlert(std::move(state));
@@ -367,7 +386,7 @@ public:
             if(!state->icons)state->icons=std::make_shared<NativeIconCache>();
             auto icons=state->icons;std::optional<Snapshot> next;std::uint64_t source_revision=0;
             for(unsigned attempt=0;attempt<4;++attempt){
-                const auto before=Policy::source_revision(input);auto candidate=prepare(input,*icons);
+                const auto before=Policy::source_revision(input);auto candidate=prepare(input,*icons,state->application_icon);
                 if(state->retired)return {};
                 if(state->request_revision!=request){if(state->icons==icons)state->icons.reset();return {};}
                 if(Policy::source_revision(input)!=before)continue;
