@@ -34,5 +34,13 @@ int main(){
     require(!image->set_options(invalid),"Invalid image tint was accepted");
     good(host.clear_content());
     require(!image->set_options(input),"Retired image accepted an update");
+#if defined(IIGUI_HEADLESS_WIDGET_TEST_API)
+    good(state->ready());
+#endif
     state->close();
+#if defined(IIGUI_HEADLESS_WIDGET_TEST_API)
+    const auto closed = state->ready();
+    require(!closed && closed.error().code == ii::core::ErrorCode::closed,
+            "The test DLL did not expose the closed widget state");
+#endif
 }

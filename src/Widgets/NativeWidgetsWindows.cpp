@@ -20,13 +20,14 @@ std::string utf8(std::wstring_view text){if(text.empty())return {};const int n=W
 WidgetKey key(WPARAM value){switch(value){case VK_TAB:return WidgetKey::tab;case VK_RETURN:return WidgetKey::enter;case VK_ESCAPE:return WidgetKey::escape;case VK_SPACE:return WidgetKey::space;case VK_LEFT:return WidgetKey::left;case VK_RIGHT:return WidgetKey::right;case VK_UP:return WidgetKey::up;case VK_DOWN:return WidgetKey::down;case VK_HOME:return WidgetKey::home;case VK_END:return WidgetKey::end;case VK_BACK:return WidgetKey::backspace;case VK_DELETE:return WidgetKey::delete_forward;case VK_PRIOR:return WidgetKey::page_up;case VK_NEXT:return WidgetKey::page_down;case VK_INSERT:return WidgetKey::insert;default:return WidgetKey::character;}}
 WidgetInput event(WidgetInputKind kind){return {.kind=kind,.shift=(GetKeyState(VK_SHIFT)&0x8000)!=0,.control=(GetKeyState(VK_CONTROL)&0x8000)!=0,.alt=(GetKeyState(VK_MENU)&0x8000)!=0,.meta=(GetKeyState(VK_LWIN)&0x8000)||(GetKeyState(VK_RWIN)&0x8000),.timestamp=double(DWORD(GetMessageTime()))/1000};}
 static_assert(GCS_COMPSTR==win32_ime_composition&&GCS_CURSORPOS==win32_ime_cursor&&GCS_RESULTSTR==win32_ime_result);
+std::optional<WidgetSnapshot> active_editor(const WidgetSurfaceCallbacks& callbacks){
+    auto value=focused_editor_snapshot(callbacks);
+    if(!value||!value->enabled||!value->visible||!value->focused||!value->text_input||value->input_blocked)return {};
+    return value;
+}
 struct Win32ImeHost final {
     WidgetSurfaceCallbacks& callbacks;
-    std::optional<WidgetSnapshot> focus(){
-        if(callbacks.accessibility)for(auto& value:callbacks.accessibility())
-            if(value.focused&&value.text_input&&value.visible&&value.enabled&&!value.input_blocked)return value;
-        return {};
-    }
+    std::optional<WidgetSnapshot> focus(){return active_editor(callbacks);}
     core::Result<void> send(WidgetInput input){
         auto deliver=callbacks.text_service;
         if(!deliver)return core::fail(core::ErrorCode::closed,"Windows text service is unavailable");
@@ -66,18 +67,19 @@ struct NativeWidgetSurface::Impl final {
     }
     double scale()const{const auto dpi=GetDpiForWindow(parent);return dpi?dpi/96.:1;}
     Size size()const{RECT r{};GetClientRect(parent,&r);return {(r.right-r.left)/scale(),(r.bottom-r.top)/scale()};}
-    void invalidate(){dirty.invalidate();if(!frame_paced){if(wake)wake();else InvalidateRect(parent,nullptr,FALSE);}}
+    void invalidate(){accessibility.invalidate();dirty.invalidate();if(!frame_paced){if(wake)wake();else InvalidateRect(parent,nullptr,FALSE);}}
     void flush(){if(!dirty.pending())return;auto s=size();if(s.width<=0||s.height<=0)return;(void)dirty.flush([&]{auto frame=callbacks.frame(s);accessibility.refresh();canvas->draw(frame,scale(),s.height);});}
     void send(WidgetInput input){callbacks.input(std::move(input));invalidate();}
     void ime_result(core::Result<void> result){
         if(!result){if(result.error().cause&&callbacks.failure)callbacks.failure(result.error().cause);return;}
         invalidate();
     }
-    std::optional<WidgetSnapshot> editor()const{for(auto& value:callbacks.accessibility())if(value.focused&&value.text_input)return value;return {};}
+    std::optional<WidgetSnapshot> editor()const{return active_editor(callbacks);}
     void caret(){auto focused=editor();if(!focused)return;auto r=focused->caret_bounds;HIMC context=ImmGetContext(parent);if(!context)return;COMPOSITIONFORM form{CFS_POINT,{LONG(r.x*scale()),LONG((r.y+r.height)*scale())},{}};ImmSetCompositionWindow(context,&form);CANDIDATEFORM candidates{0,CFS_CANDIDATEPOS,form.ptCurrentPos,{}};ImmSetCandidateWindow(context,&candidates);ImmReleaseContext(parent,context);}
     bool process(const MSG& message){
         const auto code=message.message;const auto w=message.wParam;const auto l=message.lParam;const auto dpi=scale();
         if(accessibility.input(&message))return true;
+        if(code==WM_SETTEXT||code==WM_SIZE||code==WM_DPICHANGED)accessibility.invalidate();
         if(code==WM_MOVE||code==WM_WINDOWPOSCHANGED){accessibility.refresh();return false;}
         if(code==WM_DROPFILES){auto drop=reinterpret_cast<HDROP>(w);struct Release final{HDROP value;~Release(){DragFinish(value);}} release{drop};auto content=std::make_shared<ClipboardContent>();POINT location{};DragQueryPoint(drop,&location);const UINT count=DragQueryFileW(drop,0xffffffff,nullptr,0);if(count>256)return true;for(UINT i=0;i<count;++i){const UINT length=DragQueryFileW(drop,i,nullptr,0);if(length>32768)return true;std::wstring path(std::size_t(length)+1,L'\0');DragQueryFileW(drop,i,path.data(),length+1);path.resize(length);content->files.push_back(utf8(path));}if(valid_clipboard(*content))send({.kind=WidgetInputKind::drop,.x=location.x/dpi,.y=location.y/dpi,.content=std::move(content)});return true;}
         if(code==WM_PAINT){if(wake)return false;PAINTSTRUCT paint{};BeginPaint(parent,&paint);dirty.invalidate();flush();EndPaint(parent,&paint);return true;}if(code==WM_SIZE){if(wake){invalidate();return false;}dirty.invalidate();flush();return false;}
@@ -121,10 +123,20 @@ struct NativeWidgetSurface::Impl final {
             if(w>='A'&&w<='Z')input.text=std::string(1,char('a'+w-'A'));
             if(w==VK_OEM_PLUS)input.text="+";
             if(w==VK_OEM_MINUS)input.text="-";
-            if(input.control&&input.kind==WidgetInputKind::key_down&&editor()){
+            if(input.control&&input.kind==WidgetInputKind::key_down)if(auto field=editor()){
                 if(w=='A')input.key=WidgetKey::select_all;
-                else if(w=='V'){auto content=read_clipboard();if(content){if(editor()->kind==WidgetKind::input_field)send({.kind=WidgetInputKind::text,.text=content->text});else send({.kind=WidgetInputKind::text,.content=std::make_shared<const ClipboardContent>(std::move(*content))});}return true;}
-                else if(w=='C'||w=='X'){auto field=editor();if(field&&field->kind!=WidgetKind::input_field){input.key=w=='C'?WidgetKey::copy:WidgetKey::cut;send(std::move(input));return true;}if(field&&!field->password){const int count=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,field->text.data(),int(field->text.size()),nullptr,0);std::wstring wide(std::size_t(count),L'\0');MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,field->text.data(),int(field->text.size()),wide.data(),count);const auto r=field->text_selection;if(r.location<=wide.size()&&r.length<=wide.size()-r.location)(void)write_clipboard({.text=utf8(std::wstring_view(wide).substr(r.location,r.length))});}if(w=='C')return true;input.key=WidgetKey::cut;}
+                else if(w=='V'){
+                    // Clipboard rendering can reenter the window and move focus.
+                    const auto owner=win32_text_owner(*field);
+                    auto content=read_clipboard();
+                    if(!content)return true;
+                    auto current=editor();
+                    if(!current||win32_text_owner(*current)!=owner)return true;
+                    if(current->kind==WidgetKind::input_field)send({.kind=WidgetInputKind::text,.text=content->text});
+                    else send({.kind=WidgetInputKind::text,.content=std::make_shared<const ClipboardContent>(std::move(*content))});
+                    return true;
+                }
+                else if(w=='C'||w=='X'){if(field->kind!=WidgetKind::input_field){input.key=w=='C'?WidgetKey::copy:WidgetKey::cut;send(std::move(input));return true;}if(!field->password){const int count=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,field->text.data(),int(field->text.size()),nullptr,0);std::wstring wide(std::size_t(count),L'\0');MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,field->text.data(),int(field->text.size()),wide.data(),count);const auto r=field->text_selection;if(r.location<=wide.size()&&r.length<=wide.size()-r.location)(void)write_clipboard({.text=utf8(std::wstring_view(wide).substr(r.location,r.length))});}if(w=='C')return true;input.key=WidgetKey::cut;}
             }send(std::move(input));caret();return true;}
         if(code==WM_CHAR){
             Win32ImeHost host{callbacks};auto text=text_input.accept(char16_t(w),host.focus());

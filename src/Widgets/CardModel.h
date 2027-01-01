@@ -8,6 +8,11 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+// Preserve the Windows RPC macro outside this header's enum and inline code.
+#ifdef _WIN32
+#pragma push_macro("small")
+#undef small
+#endif
 namespace ii::gui {
 enum class CardType {file,file_preview,folder,project,device,model,member,link};enum class CardSize {small,medium,large};
 enum class CardDetail {brief,detailed};enum class CardDisplayState {automatic,normal,hover,selected};
@@ -175,3 +180,6 @@ private:
 
 using CardModel=BasicCard<DefaultCardModelPolicy>;
 } // namespace ii::gui
+#ifdef _WIN32
+#pragma pop_macro("small")
+#endif

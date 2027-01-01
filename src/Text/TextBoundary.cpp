@@ -16,7 +16,9 @@ struct TextIndex::Impl final {
     [[nodiscard]] std::size_t allocated() const noexcept {
         return sizeof(Impl) + value.capacity() + non_ascii.capacity() * sizeof(Scalar) + joined.capacity() * sizeof(Cluster);
     }
-    [[nodiscard]] bool word(std::size_t position) const noexcept {
+    // Translate through the sparse non-ASCII table shared by movement and
+    // selection. Callers supply a UTF-16 offset in this immutable snapshot.
+    [[nodiscard]] utf8proc_int32_t scalar(std::size_t position) const noexcept {
         const auto at = std::upper_bound(non_ascii.begin(), non_ascii.end(), position,
             [](std::size_t p, const Scalar& s) { return p < s.unit; });
         std::size_t byte = position;
@@ -25,11 +27,18 @@ struct TextIndex::Impl final {
             byte = position < std::size_t(s.unit) + s.units ? s.byte :
                 std::size_t(s.byte) + s.bytes + position - (std::size_t(s.unit) + s.units);
         }
-        if (byte >= value.size()) return false;
+        if (byte >= value.size()) return -1;
         const auto first = static_cast<unsigned char>(value[byte]);
-        if (first < 128) return (first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z') || (first >= '0' && first <= '9') || first == '_';
+        if (first < 128) return first;
         utf8proc_int32_t codepoint = 0;
-        if (utf8proc_iterate(reinterpret_cast<const utf8proc_uint8_t*>(value.data() + byte), utf8proc_ssize_t(value.size() - byte), &codepoint) < 1) return false;
+        if (utf8proc_iterate(reinterpret_cast<const utf8proc_uint8_t*>(value.data() + byte), utf8proc_ssize_t(value.size() - byte), &codepoint) < 1) return -1;
+        return codepoint;
+    }
+    // Preserve the same identifier boundaries for keyboard and pointer input.
+    [[nodiscard]] bool word(std::size_t position) const noexcept {
+        const auto codepoint = scalar(position);
+        if (codepoint < 128) return (codepoint >= 'a' && codepoint <= 'z') || (codepoint >= 'A' && codepoint <= 'Z') ||
+            (codepoint >= '0' && codepoint <= '9') || codepoint == '_';
         const auto category = utf8proc_category(codepoint);
         return (category >= UTF8PROC_CATEGORY_LU && category <= UTF8PROC_CATEGORY_LO) ||
             (category >= UTF8PROC_CATEGORY_ND && category <= UTF8PROC_CATEGORY_NO);
@@ -126,5 +135,60 @@ bool TextIndex::word_at(std::size_t position) const noexcept {
     if (!impl_ || position >= utf16_size()) return false;
     if (position && next_grapheme(previous_grapheme(position)) > position) position = previous_grapheme(position);
     return impl_->word(position);
+}
+
+TextSelectionSpan TextIndex::selection_span(std::size_t hit, TextSelectionUnit unit) const noexcept {
+    const auto length = utf16_size();
+    hit = std::min(hit, length);
+    if (hit && (hit == length || next_grapheme(previous_grapheme(hit)) > hit)) {
+        if (hit != length || unit != TextSelectionUnit::caret) hit = previous_grapheme(hit);
+    }
+    if (!length || unit == TextSelectionUnit::caret) return {hit, hit};
+    if (unit == TextSelectionUnit::word) {
+        const auto after = next_grapheme(hit);
+        if (!word_at(hit)) return {hit, after};
+        return {previous_word(after), next_word(hit)};
+    }
+
+    // Consume whole graphemes. A run such as ?!” belongs to the sentence
+    // before it. A period between decimal digits stays inside the number.
+    const auto space = [](utf8proc_int32_t c) {
+        const auto category = utf8proc_category(c);
+        return (c >= 9 && c <= 13) || (category >= UTF8PROC_CATEGORY_ZS && category <= UTF8PROC_CATEGORY_ZP);
+    };
+    const auto terminal = [&](std::size_t at) {
+        switch (impl_->scalar(at)) {
+        case U'.': case U'．':
+            return !at || at + 1 >= length ||
+                utf8proc_category(impl_->scalar(previous_grapheme(at))) != UTF8PROC_CATEGORY_ND ||
+                utf8proc_category(impl_->scalar(at + 1)) != UTF8PROC_CATEGORY_ND;
+        case U'?': case U'!': case U'…': case U'。': case U'！': case U'？': case U'؟': case U'।':
+            return true;
+        default: return false;
+        }
+    };
+    const auto closing = [](utf8proc_int32_t c) {
+        const auto category = utf8proc_category(c);
+        return c == '"' || c == '\'' || category == UTF8PROC_CATEGORY_PE || category == UTF8PROC_CATEGORY_PF;
+    };
+    TextSelectionSpan span{hit, hit};
+    for (std::size_t at = 0; at < length;) {
+        while (at < length && space(impl_->scalar(at))) at = next_grapheme(at);
+        if (at == length) break;
+        span = {at, at};
+        while (at < length) {
+            if (terminal(at)) {
+                do { at = next_grapheme(at); }
+                while (at < length && (terminal(at) || closing(impl_->scalar(at))));
+                span.last = at;
+                break;
+            }
+            const bool blank = space(impl_->scalar(at));
+            at = next_grapheme(at);
+            if (!blank) span.last = at;
+        }
+        if (hit < span.last) break;
+    }
+    return span;
 }
 } // namespace ii::gui

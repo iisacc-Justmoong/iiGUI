@@ -36,12 +36,14 @@ struct WidgetFrameHooks final {
 #endif
 // Headless test binaries exercise this internal interface without constructing
 // a native host. Only an explicitly opted-in test build exports its members.
+// Put DLL linkage on the class alone. MSVC rejects a second DLL
+// annotation on a member of the same exported class (C2487).
 class IIGUI_WIDGET_TEST_API WidgetState final : public std::enable_shared_from_this<WidgetState> {
 public:
     // invoke is the synchronous owner-thread Host exception/admission barrier;
     // it must complete or reject work before returning, never queue it.
-    IIGUI_WIDGET_TEST_API explicit WidgetState(std::function<void(runtime::Task)> invoke, WidgetAppearance = {},WidgetFrameHooks = {});
-    IIGUI_WIDGET_TEST_API ~WidgetState();
+    explicit WidgetState(std::function<void(runtime::Task)> invoke, WidgetAppearance = {},WidgetFrameHooks = {});
+    ~WidgetState();
     [[nodiscard]] core::Result<void> ready() const;
     [[nodiscard]] core::Result<void> construct(WidgetFactory);
     // Complete a surface-independent widget tree after factory construction.
@@ -69,7 +71,7 @@ public:
     [[nodiscard]] core::Result<Widget> progress(Widget, std::string_view, ProgressOptions);
     [[nodiscard]] core::Result<Widget> absolute_stack(Widget,std::string_view,Size);
     [[nodiscard]] core::Result<Widget> scroll_view(Widget,std::string_view,ScrollOptions);
-    [[nodiscard]] IIGUI_WIDGET_TEST_API core::Result<Widget> content_host(Widget,std::string_view,Size);
+    [[nodiscard]] core::Result<Widget> content_host(Widget,std::string_view,Size);
     [[nodiscard]] core::Result<Widget> action_surface(Widget,std::string_view,ActionOptions,runtime::Task);
     [[nodiscard]] core::Result<void> action_options(std::size_t,ActionOptions);
     [[nodiscard]] core::Result<ActionOptions> action_options(std::size_t)const;
@@ -100,8 +102,8 @@ public:
     [[nodiscard]] core::Result<void> on_retire(runtime::Task);
     // A test-only shared build may expose lifecycle control to a headless
     // consumer. Production builds retain the existing hidden implementation.
-    IIGUI_WIDGET_TEST_API void close() noexcept;
-    [[nodiscard]] IIGUI_WIDGET_TEST_API core::Result<Widget> find(std::string_view);
+    void close() noexcept;
+    [[nodiscard]] core::Result<Widget> find(std::string_view);
     [[nodiscard]] core::Result<WidgetSnapshot> snapshot(std::size_t);
     [[nodiscard]] core::Result<WidgetPlacement> placement(std::size_t)const;
     [[nodiscard]] core::Result<CanvasScene> snapshot_scene(std::size_t);
@@ -113,13 +115,13 @@ public:
     [[nodiscard]] core::Result<Size> measure(std::size_t,double);
     [[nodiscard]] core::Result<void> observe_interaction(std::size_t,std::shared_ptr<const WidgetInteractionPort>);
     [[nodiscard]] core::Result<void> interaction_handler(std::size_t,WidgetInteractionHandler);
-    [[nodiscard]] IIGUI_WIDGET_TEST_API core::Result<std::vector<WidgetSnapshot>> snapshots();
+    [[nodiscard]] core::Result<std::vector<WidgetSnapshot>> snapshots();
     [[nodiscard]] core::Result<std::optional<WidgetSnapshot>> focused_text_editor();
     // Includes virtual accessibility children without adding retained widgets.
     [[nodiscard]] core::Result<std::vector<WidgetSnapshot>> accessibility_snapshots();
     [[nodiscard]] core::Result<WidgetSnapshot> accessibility_snapshot(std::string_view);
     // Owner-thread, bounded scene inspection. Does not create an OS surface.
-    [[nodiscard]] IIGUI_WIDGET_TEST_API core::Result<CanvasFrame> drawing_snapshot(Size);
+    [[nodiscard]] core::Result<CanvasFrame> drawing_snapshot(Size);
     // Probe a finger gesture through embedded views without mutating input.
     [[nodiscard]] bool touch_scrollable_at(double x, double y);
     [[nodiscard]] core::Result<void> text(std::size_t, std::string_view);
@@ -212,7 +214,7 @@ public:
     [[nodiscard]] core::Result<void> escape_action(std::size_t,runtime::Task);
     // A test-only shared build can route explicit synthetic events through
     // the same owner-thread dispatcher without creating an OS window.
-    [[nodiscard]] IIGUI_WIDGET_TEST_API core::Result<void> input(const WidgetInput&);
+    [[nodiscard]] core::Result<void> input(const WidgetInput&);
     [[nodiscard]] core::Result<void> touch_begin(double timestamp);
     [[nodiscard]] core::Result<void> touch_end(double timestamp);
     [[nodiscard]] core::Result<void> touch_cancel();

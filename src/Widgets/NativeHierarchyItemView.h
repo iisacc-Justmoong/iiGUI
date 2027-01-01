@@ -62,6 +62,15 @@ template<class Policy>class BasicNativeHierarchyItem final {
     [[nodiscard]] static ii::gui::Rect rect(HierarchyItemRect value) noexcept {
         return {float(value.x), float(value.y), float(value.width), float(value.height)};
     }
+    // Native text starts at the top of its bounds. Center the policy's
+    // single line inside a copy of the slot so custom content and hit targets
+    // retain the full row height. A short row clips within its own slot.
+    [[nodiscard]] static ii::gui::Rect centered_line(HierarchyItemRect slot, double line_height) noexcept {
+        const auto height = (std::min)(slot.height, line_height);
+        slot.y += (slot.height - height) / 2;
+        slot.height = height;
+        return rect(slot);
+    }
     [[nodiscard]] static ii::gui::Color linear(StyleColor value) noexcept {
         const auto convert = [](double c) { return c <= .04045 ? c / 12.92 : std::pow((c + .055) / 1.055, 2.4); };
         return {float(convert(value.red)), float(convert(value.green)), float(convert(value.blue)), float(value.alpha)};
@@ -93,10 +102,12 @@ template<class Policy>class BasicNativeHierarchyItem final {
             if (visual.focused) result->panels.push_back({rect(geometry->surface), focus, focus, radius, float(Policy::focus_stroke)});
             if (!custom_row && geometry->show_icon && prepared->icon && geometry->icon.width > 0)
                 result->images.push_back({.bounds = rect(geometry->icon), .image = prepared->icon, .opacity = c.enabled ? 1.f : float(Policy::disabled_opacity)});
-            if (!custom_row && !c.label.empty() && geometry->label.width > 0) result->texts.push_back({.bounds = rect(geometry->label), .text = c.label,
+            if (!custom_row && !c.label.empty() && geometry->label.width > 0) result->texts.push_back({
+                .bounds = centered_line(geometry->label, Policy::label_line_height), .text = c.label,
                 .color = ink, .font_size = float(Policy::label_font_size), .font_weight = Policy::label_font_weight, .alignment = ii::gui::TextAlignment::left,
                 .font_family = state.font_family, .line_height = float(Policy::label_line_height), .elide_right = true, .clip = rect(geometry->label)});
-            if (!custom_row && !custom_count && geometry->show_count && geometry->count.width > 0) result->texts.push_back({.bounds = rect(geometry->count),
+            if (!custom_row && !custom_count && geometry->show_count && geometry->count.width > 0) result->texts.push_back({
+                .bounds = centered_line(geometry->count, Policy::count_line_height),
                 .text = std::to_string(c.count), .color = ink, .font_size = float(Policy::count_font_size), .font_weight = Policy::count_font_weight,
                 .alignment = ii::gui::TextAlignment::right, .font_family = state.font_family,
                 .line_height = float(Policy::count_line_height), .elide_right = true, .clip = rect(geometry->count)});

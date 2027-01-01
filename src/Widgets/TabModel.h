@@ -13,6 +13,8 @@ struct TabPalette final {WidgetColor selected{},text{},disabled_text{},badge{},s
  friend bool operator==(const TabPalette&,const TabPalette&)=default;};
 struct TabConfiguration final {std::string text,accessibility_name,icon_name,badge;bool enabled=true,selected=false;TabStyle style=TabStyle::underline;
  double height=32,minimum_width=80,icon_size=18,horizontal_padding=12,spacing=8,font_size=13,line_height=13;unsigned font_weight=500;TabPalette palette;
+ // Reserved within the painted tab for a separately targeted trailing control.
+ double trailing_accessory_width=0;
  friend bool operator==(const TabConfiguration&,const TabConfiguration&)=default;};
 struct TabInteraction final {bool enabled=true,hovered=false,pressed=false,focused=false;};
 struct TabVisual final {WidgetColor background,text,badge,accent;bool focused=false,underline=false;};
@@ -37,6 +39,7 @@ public:
            !bounded(value.height,1,8192)||!bounded(value.minimum_width,1,8192)||!bounded(value.icon_size,1,256)||
            !bounded(value.horizontal_padding,0,4096)||!bounded(value.spacing,0,8192)||!bounded(value.font_size,1,256)||
            !bounded(value.line_height,0,8192)||(value.font_weight!=400&&value.font_weight!=500&&value.font_weight!=600&&value.font_weight!=700))return false;
+        if(!bounded(value.trailing_accessory_width,0,8192))return false;
         if(value.style!=TabStyle::underline&&value.style!=TabStyle::surface)return false;
         const auto& p=value.palette;
         return color(p.selected)&&color(p.text)&&color(p.disabled_text)&&color(p.badge)&&
@@ -62,8 +65,11 @@ public:
         TabGeometry result;result.surface={0,0,width,height};
         result.radius=value_.style==TabStyle::surface?(std::min)({4.,width/2,height/2}):0;
         if(width==0||height==0)return result;
-        const auto padding=(std::min)(value_.horizontal_padding,width/2);
-        auto available=(std::max)(0.,width-2*padding);
+        // Only the icon, label and badge share the content width. Keep the
+        // full surface and selection indicator under the trailing control.
+        const auto content_width=(std::max)(0.,width-value_.trailing_accessory_width);
+        const auto padding=(std::min)(value_.horizontal_padding,content_width/2);
+        auto available=(std::max)(0.,content_width-2*padding);
         const auto icon=(std::min)({value_.icon_size,available,height});available-=icon;
         const bool label=!value_.text.empty()&&label_width>0&&label_height>0;
         const bool badge=!value_.badge.empty()&&badge_width>0&&badge_height>0;
@@ -72,7 +78,7 @@ public:
         const auto fitted_badge=badge?(std::min)(badge_width,available):0.;available-=fitted_badge;
         const auto fitted_label=label?(std::min)(label_width,available):0.;
         const auto total=icon+label_gap+fitted_label+badge_gap+fitted_badge;
-        auto x=(width-total)/2;
+        auto x=value_.trailing_accessory_width>0?padding:(width-total)/2;
         result.icon={x,(height-icon)/2,icon,icon};x+=icon+label_gap;
         const auto lh=(std::min)(label_height,height);result.label={x,(height-lh)/2,fitted_label,lh};x+=fitted_label+badge_gap;
         const auto bh=(std::min)(badge_height,height);result.badge={x,(height-bh)/2,fitted_badge,bh};

@@ -8,6 +8,11 @@
 #include <string>
 #include <string_view>
 #include <utility>
+// Preserve the Windows RPC macro outside this header's enum and inline code.
+#ifdef _WIN32
+#pragma push_macro("small")
+#undef small
+#endif
 namespace ii::gui {
 enum class SliderSize {mini,small,regular,large};
 enum class SliderType {normal,center_biased,ticks,center_biased_ticks,filled,min_max_labels,segmented};
@@ -166,3 +171,6 @@ public:
 };
 using SliderModel=BasicSlider<DefaultSliderModelPolicy>;
 } // namespace ii::gui
+#ifdef _WIN32
+#pragma pop_macro("small")
+#endif

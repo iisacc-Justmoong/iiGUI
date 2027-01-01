@@ -359,7 +359,7 @@ struct PlatformCanvas::Impl final {
         const bool changed=resized||!previous||*previous!=frame||previous_scale!=scale;
         std::optional<Direct3DScenePlan> plan;
         if(changed){
-            plan=direct3d_scene_plan(frame,width,height);
+            plan=direct3d_scene_plan(frame,width,height,composition_output);
             if(!plan)throw std::invalid_argument("Invalid Direct3D source scene graph");
             statistics.effect_texture_budget_bytes=effect_texture_budget(width,height);
             if(!direct3d_scene_budget_ok(*plan,width,height))

@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <exception>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -28,7 +29,31 @@ class BasicNativeCodeEditor final {
     using CodeDocumentView=typename Policy::DocumentView;using CodeDocumentChange=typename Policy::DocumentChange;using CodeDocumentError=typename Policy::Error;
     using CodeDocumentErrorCode=typename Policy::ErrorCode;using CodeDocumentLimits=typename Policy::Limits;
     template<class T>using CodeDocumentResult=typename Policy::template Result<T>;
+    // Owner-thread gesture data is local to a document view. Retain offsets,
+    // never a reference into a shaped line or an earlier document snapshot.
+    struct Click final {
+        double time = 0, x = 0, y = 0;
+        PointerDevice device = PointerDevice::mouse;
+        std::uint64_t device_id = 0;
+        unsigned count = 0;
+        bool released = false;
+        bool moved = false;
+        TextSelectionSpan origin{};
+    };
+    // Sparse checkpoints belong to one immutable snapshot, font and width.
+    // A checkpoint names the next logical fragment and its first visual row.
+    // No text, glyphs or document ownership survive a viewport query here.
+    struct WrapPoint { std::size_t line{}, column{}, row{}; };
+    struct WrapIndex {
+        std::weak_ptr<const CodeDocumentView> source;
+        TextLineStyle style;
+        double width{};
+        std::uint64_t revision{};
+        bool composing{};
+        std::vector<WrapPoint> points;
+    };
     struct State final {
+        mutable WrapIndex wraps;
         CodeEditorInput input;
         std::optional<CodeEditorSession> session;
         NativeCodeEditorCallbacks callbacks;
@@ -38,6 +63,7 @@ class BasicNativeCodeEditor final {
         std::string inherited_font;
         double scroll_x = 0, scroll_y = 0;
         std::size_t first_column = 0;
+        Click click;
 #if defined(IIGUI_TEXT_REVISION_API)
         std::uint64_t text_revision=0;
         bool text_revision_exhausted=false;
@@ -52,7 +78,7 @@ class BasicNativeCodeEditor final {
               extent{input.appearance.width, input.appearance.height}, inherited_font(std::move(font)) {}
     };
     struct Area final { double x, y, width, height; };
-    struct Shaped final { CodeViewportLine line; ii::gui::TextLine text; };
+    struct Shaped final { CodeViewportLine line; ii::gui::TextLine text; std::size_t row; };
     struct Layout final { CodeViewportFrame frame; std::vector<Shaped> lines; };
     std::shared_ptr<State> state_;
     static void release(const std::shared_ptr<State>& state)noexcept {
@@ -69,14 +95,14 @@ class BasicNativeCodeEditor final {
             value.code == E::too_large || value.code == E::out_of_range || value.code == E::exhausted ? C::out_of_range : C::invalid_argument;
         return {code, value.message};
     }
-    [[nodiscard]] static CodeDocumentResult<std::string> clipboard_text(const CodeDocumentView& view, CodeDocumentRange range) {
-        // Document reads are deliberately bounded. Assemble the selection in
-        // scalar-aligned slices so the read budget is not a clipboard limit.
+    [[nodiscard]] static CodeDocumentResult<std::string> read_range(const CodeDocumentView& view, CodeDocumentRange range) {
+        // Copy and selection expansion can cross the single-read budget.
+        // Assemble scalar-aligned slices from the same immutable revision.
         if (range.location > view.length() || range.length > view.length() - range.location)
             return Policy::error(CodeDocumentErrorCode::out_of_range, "Code selection exceeds the document");
         auto bytes = view.range_byte_size(range); if (!bytes) return std::unexpected(bytes.error());
         if (*bytes > CodeDocumentLimits{}.maximum_bytes)
-            return Policy::error(CodeDocumentErrorCode::too_large, "Code selection exceeds the clipboard limit");
+            return Policy::error(CodeDocumentErrorCode::too_large, "Code selection exceeds the document byte limit");
         std::string text; text.reserve(*bytes);
         const auto end = range.location + range.length;
         for (auto position = range.location; position < end;) {
@@ -139,16 +165,112 @@ class BasicNativeCodeEditor final {
             .line_units=line_budget(state), .maximum_bytes=4 * 1024 * 1024});
         if (!frame) return std::unexpected(convert(frame.error())); return std::move(*frame);
     }
+    // Host policies predating soft wrap keep their original behaviour.
+    static bool wrapping(const State& state) noexcept {
+        if constexpr (requires { state.input.appearance.wrap_enabled; })
+            return state.input.appearance.wrap_enabled;
+        return false;
+    }
+    static TextLineStyle line_style(const State& state) {
+        const auto& a = state.input.appearance;
+        return {.font_family=a.font_family.empty() ? state.inherited_font : a.font_family,
+                .font_size=a.font_size, .line_height=a.line_height, .tab_stop_distance=a.tab_stop};
+    }
+    // Seek by visual row for drawing/scrolling or by document offset for
+    // caret reveal. Only shape up to the requested window. For huge logical
+    // lines, use bounded scalar-safe reads and continue at the next column.
+    // frame.total_lines is a lower bound until the last paragraph is visited.
+    [[nodiscard]] static core::Result<Layout> wrapped(const State& state, std::size_t first,
+            std::size_t count, std::optional<std::size_t> position = {}) {
+        auto view = state.session->view();
+        if (!view) return std::unexpected(convert(view.error()));
+        const auto& source = **view;
+        const auto width = std::clamp(area(state).width, 1., 8192.);
+        auto& cache = state.wraps;
+        const auto style = line_style(state);
+        if (cache.source.lock() != *view || cache.style != style || cache.width != width || cache.points.empty()) {
+            auto mark = state.session->marked();
+            if (!mark) return std::unexpected(convert(mark.error()));
+            cache = WrapIndex{*view, style, width, source.revision(), mark->has_value(), {WrapPoint{}}};
+        }
+        std::size_t line = 0, column = 0;
+        if (position) {
+            auto logical = code_line_at(source, *position);
+            if (!logical) return std::unexpected(convert(logical.error()));
+            line = *logical;
+            auto start = source.line_start(line);
+            if (!start) return std::unexpected(convert(start.error()));
+            column = *position - *start;
+        }
+        const auto after = std::upper_bound(cache.points.begin(), cache.points.end(), first,
+            [&](std::size_t target, const WrapPoint& point) {
+                if (!position) return target < point.row;
+                return line < point.line || (line == point.line && column < point.column);
+            });
+        auto cursor = *std::prev(after);
+        Layout result;
+        result.frame.revision = source.revision();
+        while (cursor.line < source.line_count() && result.lines.size() < count) {
+            auto frame = BasicCodeViewport<typename Policy::ViewportPolicy>::frame(source,
+                {.first_line=cursor.line, .line_count=1, .first_column=cursor.column, .line_units=8192});
+            if (!frame) return std::unexpected(convert(frame.error()));
+            auto& part = frame->lines.front();
+            auto index = TextIndex::create(std::move(part.text));
+            if (!index) return std::unexpected(index.error());
+            auto shaped = TextLine::create(std::move(*index), style);
+            if (!shaped) return std::unexpected(shaped.error());
+            auto metrics = shaped->metrics();
+            if (!metrics) return std::unexpected(metrics.error());
+            std::vector<TextLineSlice> slices;
+            if (metrics->width <= width)
+                slices.push_back({0, part.visible_end - part.visible_start, std::move(*shaped)});
+            else {
+                auto split = shaped->wrap(width, 8192);
+                if (!split) return std::unexpected(split.error());
+                slices = std::move(*split);
+            }
+            // A bounded read can end mid-word. Reflow the unfinished
+            // last row with the next chunk instead of forcing a break at
+            // the read boundary. A full first row still guarantees progress.
+            if (part.clipped_after && slices.size() > 1) {
+                part.visible_end = part.visible_start + slices.back().first;
+                slices.pop_back();
+            }
+            for (auto& slice : slices) {
+                const auto row = cursor.row++;
+                const auto begin = part.visible_start + slice.first, end = part.visible_start + slice.last;
+                if (position) {
+                    if (cursor.line != line || *position < begin || (*position >= end && end < part.end)) continue;
+                } else if (row < first || result.lines.size() == count) continue;
+                CodeViewportLine fragment{part.line, part.start, part.end, begin, end,
+                    std::string(slice.line.index().text()), begin > part.start, end < part.end};
+                result.lines.push_back({std::move(fragment), std::move(slice.line), row});
+            }
+            if (part.clipped_after) cursor.column = part.visible_end - part.start;
+            else { ++cursor.line; cursor.column = 0; }
+            // Bound checkpoint storage even for a file of mostly blank lines.
+            if (cursor.row > cache.points.back().row && (cursor.column || cursor.line % 32 == 0))
+                cache.points.push_back(cursor);
+        }
+        result.frame.total_lines = cursor.row + source.line_count() - cursor.line;
+        return result;
+    }
+    [[nodiscard]] static core::Result<std::size_t> visual_row(const State& state, std::size_t offset) {
+        auto found = wrapped(state, 0, 1, offset);
+        if (!found) return std::unexpected(found.error());
+        if (found->lines.empty()) return core::fail(core::ErrorCode::out_of_range, "Missing wrapped caret row");
+        return found->lines.front().row;
+    }
     [[nodiscard]] static ii::core::Result<Layout> layout(const State& state) {
+        if (wrapping(state))
+            return wrapped(state, std::size_t(state.scroll_y / state.input.appearance.line_height), visible_count(state));
         auto frame = viewport(state); if (!frame) return std::unexpected(frame.error());
         Layout result; result.frame = std::move(*frame); result.lines.reserve(result.frame.lines.size());
-        const auto& a = state.input.appearance;
-        ii::gui::TextLineStyle style{.font_family=a.font_family.empty() ? state.inherited_font : a.font_family,
-            .font_size=a.font_size, .line_height=a.line_height, .tab_stop_distance=a.tab_stop};
+        const auto style = line_style(state);
         for (const auto& line : result.frame.lines) {
             auto index = ii::gui::TextIndex::create(line.text); if (!index) return std::unexpected(index.error());
             auto shaped = ii::gui::TextLine::create(std::move(*index), style); if (!shaped) return std::unexpected(shaped.error());
-            result.lines.push_back({line, std::move(*shaped)});
+            result.lines.push_back({line, std::move(*shaped), line.line});
         }
         return result;
     }
@@ -166,22 +288,70 @@ class BasicNativeCodeEditor final {
         auto line = code_line_at(**source, at); if (!line) return std::unexpected(convert(line.error()));
         const auto bounds = area(state); const auto& a = state.input.appearance;
         for (const auto& row : shaped.lines) if (row.line.line == *line) {
+            if (wrapping(state) && (at < row.line.visible_start ||
+                (row.line.clipped_after && at >= row.line.visible_end))) continue;
             const auto unit = std::clamp(at,row.line.visible_start,row.line.visible_end) - row.line.visible_start;
             auto x = row.text.caret(unit); if (!x) return std::unexpected(x.error());
-            return ii::gui::Rect{float(bounds.x + *x - state.scroll_x),float(bounds.y + double(row.line.line) * a.line_height - state.scroll_y),1,float(a.line_height)};
+            return ii::gui::Rect{float(bounds.x + *x - state.scroll_x),float(bounds.y + double(row.row) * a.line_height - state.scroll_y),1,float(a.line_height)};
         }
         return ii::gui::Rect{float(bounds.x),float(bounds.y),0,0};
     }
-    [[nodiscard]] static ii::core::Result<std::size_t> position(const State& state, double x, double y) {
+    // A horizontally scrolled fragment may start inside a word or sentence.
+    // Resolve against the logical line, excluding CR/LF. Reuse the shaped
+    // index for complete lines and keep the document's bounded read contract.
+    [[nodiscard]] static core::Result<TextSelectionSpan> expanded_hit(const State& state, const Shaped& row,
+            double x, std::size_t hit, TextSelectionUnit unit) {
+        auto index = row.text.index();
+        // hit_test returns the nearest caret. On the trailing half of a
+        // glyph, use its actual visual span, including in bidirectional text.
+        if (hit) {
+            const auto previous = index.previous_grapheme(hit);
+            auto spans = row.text.selection(previous, hit);
+            if (!spans) return std::unexpected(spans.error());
+            for (const auto& span : *spans) {
+                if (x >= span.x && x < span.x + span.width) { hit = previous; break; }
+            }
+        }
+        const auto& line = row.line;
+        // Interior words have both boundaries in the shaped fragment. Avoid
+        // copying a large line on every drag event when no context is missing.
+        if ((!line.clipped_before && !line.clipped_after) || unit == TextSelectionUnit::word) {
+            const auto span = index.selection_span(hit, unit);
+            if ((!line.clipped_before || span.first > 0) && (!line.clipped_after || span.last < index.utf16_size()))
+                return TextSelectionSpan{line.visible_start + span.first, line.visible_start + span.last};
+        }
+        auto source = state.session->view();
+        if (!source) return std::unexpected(convert(source.error()));
+        auto text = read_range(**source, {line.start, line.end - line.start});
+        if (!text) return std::unexpected(convert(text.error()));
+        auto full = TextIndex::create(std::move(*text));
+        if (!full) return std::unexpected(full.error());
+        const auto span = full->selection_span(line.visible_start - line.start + hit, unit);
+        return TextSelectionSpan{line.start + span.first, line.start + span.last};
+    }
+    // Both the platform caret provider and document gestures share layout,
+    // scrolling and clipping. Only multi-clicks request semantic expansion.
+    [[nodiscard]] static core::Result<TextSelectionSpan> pointer_hit(const State& state, double x, double y, TextSelectionUnit unit) {
         if (!std::isfinite(x) || !std::isfinite(y)) return ii::core::fail(ii::core::ErrorCode::invalid_argument, "Code pointer position must be finite");
         auto shaped = layout(state); if (!shaped) return std::unexpected(shaped.error());
-        if (shaped->lines.empty()) return std::size_t(0);
+        if (shaped->lines.empty()) return TextSelectionSpan{};
         const auto bounds = area(state); const auto height = state.input.appearance.line_height;
         const auto desired = (std::max)(0., std::floor((y - bounds.y + state.scroll_y) / height));
-        const auto first = shaped->lines.front().line.line, last = shaped->lines.back().line.line;
+        const auto first = shaped->lines.front().row, last = shaped->lines.back().row;
         const auto line = std::clamp<std::size_t>(std::size_t((std::min)(desired,double(last))),first,last);
-        const auto& row = shaped->lines[line - first]; auto hit = row.text.hit_test(x - bounds.x + state.scroll_x);
-        if (!hit) return std::unexpected(hit.error()); return row.line.visible_start + (std::min)(*hit,row.line.visible_end-row.line.visible_start);
+        const auto& row = shaped->lines[line - first];
+        const auto local = x - bounds.x + state.scroll_x;
+        auto hit = row.text.hit_test(local);
+        if (!hit) return std::unexpected(hit.error());
+        const auto offset = (std::min)(*hit,row.line.visible_end-row.line.visible_start);
+        if (unit != TextSelectionUnit::caret) return expanded_hit(state, row, local, offset, unit);
+        const auto caret = row.line.visible_start + offset;
+        return TextSelectionSpan{caret, caret};
+    }
+    [[nodiscard]] static core::Result<std::size_t> position(const State& state, double x, double y) {
+        auto hit = pointer_hit(state, x, y, TextSelectionUnit::caret);
+        if (!hit) return std::unexpected(hit.error());
+        return hit->first;
     }
     [[nodiscard]] static ii::core::Result<ii::gui::TextInputState> text_state(const State& state) {
         auto source = state.session->view(); auto selection = state.session->selection(); auto marked = state.session->marked();
@@ -213,7 +383,7 @@ class BasicNativeCodeEditor final {
         const auto endpoint=[&](std::size_t position)->ii::core::Result<ii::gui::Rect>{
             auto line=code_line_at(**source,position);if(!line)return std::unexpected(convert(line.error()));
             for(const auto& row:shaped->lines)if(row.line.line==*line){
-                if(position<row.line.visible_start||position>row.line.visible_end)break;
+                if(position<row.line.visible_start||position>row.line.visible_end)continue;
                 auto point=caret(state,*shaped,position);if(!point)return std::unexpected(point.error());
                 return clip(*point,bounds).value_or(ii::gui::Rect{float(bounds.x),float(bounds.y),0,0});
             }
@@ -227,7 +397,7 @@ class BasicNativeCodeEditor final {
             const auto begin=(std::max)(range.location,row.line.visible_start),end=(std::min)(end_position,row.line.visible_end);
             if(begin>=end)continue;
             auto spans=row.text.selection(begin-row.line.visible_start,end-row.line.visible_start);if(!spans)return std::unexpected(spans.error());
-            const auto y=bounds.y+double(row.line.line)*a.line_height-state.scroll_y;
+            const auto y=bounds.y+double(row.row)*a.line_height-state.scroll_y;
             for(const auto& span:*spans){
                 const ii::gui::Rect value{float(bounds.x+span.x-state.scroll_x),float(y),float(span.width),float(a.line_height)};
                 if(auto visible=clip(value,bounds))result.selection.push_back(*visible);
@@ -259,7 +429,7 @@ class BasicNativeCodeEditor final {
                     const auto first = (std::max)(range.location,row.line.visible_start), last = (std::min)(end,row.line.visible_end);
                     if (first >= last) continue;
                     auto spans = row.text.selection(first-row.line.visible_start,last-row.line.visible_start); if (!spans) return std::unexpected(spans.error());
-                    const auto y = bounds.y + double(row.line.line) * a.line_height - state->scroll_y;
+                    const auto y = bounds.y + double(row.row) * a.line_height - state->scroll_y;
                     for (const auto& span : *spans) {
                         ii::gui::Rect rect{float(bounds.x + span.x - state->scroll_x),float(y + (underline ? a.line_height-1 : 0)),
                             float(span.width),float(underline ? 1 : a.line_height)};
@@ -277,7 +447,7 @@ class BasicNativeCodeEditor final {
             const auto ink = color(a.palette.text,view.enabled);
             for (const auto& row : shaped->lines) {
                 if (row.line.text.empty()) continue;
-                const auto y = bounds.y + double(row.line.line) * a.line_height - state->scroll_y;
+                const auto y = bounds.y + double(row.row) * a.line_height - state->scroll_y;
                 const auto top = (std::max)(y,bounds.y), bottom = (std::min)(y+a.line_height,bounds.y+bounds.height);
                 if (bottom <= top) continue;
                 auto bitmap = row.text.render(state->scroll_x,bounds.width,ink,view.backing_scale); if (!bitmap) return std::unexpected(bitmap.error());
@@ -294,12 +464,19 @@ class BasicNativeCodeEditor final {
         auto line = code_line_at(**view,selection->caret); if (!line) return std::unexpected(convert(line.error()));
         auto bounds = code_line_bounds(**view,*line); if (!bounds) return std::unexpected(convert(bounds.error()));
         const auto column = (std::min)(selection->caret,bounds->end) - bounds->start, budget = line_budget(state);
-        if (column < state.first_column) { state.first_column = column; state.scroll_x = 0; }
+        if (wrapping(state)) {
+            auto row = visual_row(state, selection->caret);
+            if (!row) return std::unexpected(row.error());
+            *line = *row;
+            state.scroll_x = 0;
+            state.first_column = 0;
+        } else if (column < state.first_column) { state.first_column = column; state.scroll_x = 0; }
         else if (column - state.first_column >= budget) { state.first_column = column - budget / 2; state.scroll_x = 0; }
         const auto row_y = double(*line) * state.input.appearance.line_height, height = area(state).height;
         if (row_y < state.scroll_y) state.scroll_y = row_y;
         else if (row_y + state.input.appearance.line_height > state.scroll_y + height)
             state.scroll_y = (std::max)(0.,row_y + state.input.appearance.line_height - height);
+        if (wrapping(state)) return {};
         auto shaped = layout(state); if (!shaped) return std::unexpected(shaped.error());
         auto point = caret(state,*shaped,selection->caret); if (!point) return std::unexpected(point.error());
         const auto a = area(state);
@@ -308,12 +485,30 @@ class BasicNativeCodeEditor final {
         return {};
     }
     [[nodiscard]] static ii::core::Result<void> publish(const std::shared_ptr<State>& state, CodeSelection before,
-            bool text_changed, const std::vector<CodeDocumentChange>& edits = {}) {
+            bool text_changed, const std::vector<CodeDocumentChange>& edits = {}, bool reveal_caret = true) {
 #if defined(IIGUI_TEXT_REVISION_API)
         if(state->text_revision==(std::numeric_limits<std::uint64_t>::max)())state->text_revision_exhausted=true;
         else if(!state->text_revision_exhausted)++state->text_revision;
 #endif
-        if (auto visible = reveal(*state); !visible) return visible;
+        // A single committed edit cannot affect rows before its paragraph.
+        // Reuse only that verified prefix. IME projections and external
+        // revisions are separate snapshots even at the same revision number.
+        auto& cache = state->wraps;
+        if (wrapping(*state) && edits.size() == 1 && !cache.points.empty() && !cache.composing &&
+            edits.front().before_revision == cache.revision) {
+            auto current = state->session->view();
+            auto mark = state->session->marked();
+            if (current && mark && !*mark && (*current)->revision() == edits.front().revision) {
+                auto changed = code_line_at(**current, edits.front().removed.location);
+                if (changed) {
+                    while (cache.points.size() > 1 && cache.points.back().line >= *changed)
+                        cache.points.pop_back();
+                    cache.source = *current;
+                    cache.revision = (*current)->revision();
+                }
+            }
+        }
+        if (reveal_caret) if (auto visible = reveal(*state); !visible) return visible;
         if (auto r=state->root.notify_text_input_changed(text_changed); !r) return r;
         if (auto r=state->root.request_repaint(); !r) return r;
         auto after = state->session->selection(); if (!after) return std::unexpected(convert(after.error()));
@@ -338,6 +533,82 @@ class BasicNativeCodeEditor final {
         if (state->pending_appearance || state->pending_refresh) return ii::core::fail(ii::core::ErrorCode::busy,"Code editor updates did not settle");
         return {};
     }
+    // Native counts take precedence. Backends without counts use the same
+    // logical-pixel tolerance and seconds as ordinary text fields. Windows
+    // reports a fresh single press after WM_LBUTTONDBLCLK.
+    static constexpr double click_distance = 4, click_interval = .5;
+    [[nodiscard]] static Click begin_click(const Click& previous, const WidgetInput& event) noexcept {
+        if (event.shift || (event.buttons & ~1u)) return {};
+        const auto& point = *event.local_position;
+        const bool consecutive = previous.released && !previous.moved && previous.device == event.device &&
+            (event.device == PointerDevice::touch || previous.device_id == event.device_id) &&
+            std::hypot(point.x - previous.x, point.y - previous.y) <= click_distance &&
+            previous.time > 0 && event.timestamp >= previous.time && event.timestamp - previous.time <= click_interval;
+        unsigned count = event.native_click_count;
+        if (!count) count = consecutive && previous.count < 3 ? previous.count + 1 : 1;
+#if defined(_WIN32)
+        else if (count == 1 && consecutive && previous.count == 2) count = 3;
+#endif
+        return Click{event.timestamp, point.x, point.y, event.device, event.device_id, count};
+    }
+
+    // Resolve before publishing gesture state so failed reads cannot leave a
+    // partially selected range. Dragging across the original unit reverses
+    // the anchor. A stationary release keeps the complete initial selection.
+    [[nodiscard]] static core::Result<bool> select_pointer(State& state, const WidgetInput& event, CodeSelection before) {
+        const bool down = event.kind == WidgetInputKind::pointer_down;
+        auto click = down ? begin_click(state.click, event) : state.click;
+        const auto& point = *event.local_position;
+        const auto unit = click.count == 2 ? TextSelectionUnit::word :
+                          click.count == 3 ? TextSelectionUnit::sentence : TextSelectionUnit::caret;
+        if (!down && std::hypot(point.x - click.x, point.y - click.y) > click_distance) click.moved = true;
+        click.released = event.kind == WidgetInputKind::pointer_up;
+        CodeSelection next = before;
+        if (down || unit == TextSelectionUnit::caret || click.moved) {
+            auto hit = pointer_hit(state, point.x, point.y, unit);
+            if (!hit) return std::unexpected(hit.error());
+            if (down) click.origin = *hit;
+            if (unit == TextSelectionUnit::caret)
+                next = {down && !event.shift ? hit->first : before.anchor, hit->last};
+            else if (hit->first < click.origin.first)
+                next = {click.origin.last, hit->first};
+            else
+                next = {click.origin.first, (std::max)(click.origin.last, hit->last)};
+        }
+        auto result = state.session->set_selection(next.anchor, next.caret);
+        if (!result) return std::unexpected(convert(result.error()));
+        state.click = click;
+        state.dragging = !click.released;
+        return *result;
+    }
+
+    // Up/down follow the adjacent shaped row, including within a paragraph.
+    // Preserve the anchor for Shift. At a soft edge the shared UTF-16 offset
+    // belongs to the following row, so keep a short-row hit inside its text.
+    static core::Result<bool> move_visual(State& state, bool down, bool extend) {
+        auto selected = state.session->selection();
+        if (!selected) return std::unexpected(convert(selected.error()));
+        auto current = wrapped(state, 0, 1, selected->caret);
+        if (!current) return std::unexpected(current.error());
+        if (current->lines.empty()) return false;
+        const auto& from = current->lines.front();
+        if (!down && from.row == 0) return false;
+        auto next = wrapped(state, down ? from.row + 1 : from.row - 1, 1);
+        if (!next) return std::unexpected(next.error());
+        if (next->lines.empty()) return false;
+        const auto& to = next->lines.front();
+        auto x = from.text.caret((std::min)(selected->caret, from.line.visible_end) - from.line.visible_start);
+        if (!x) return std::unexpected(x.error());
+        auto hit = to.text.hit_test(*x);
+        if (!hit) return std::unexpected(hit.error());
+        if (to.line.clipped_after && *hit == to.line.visible_end - to.line.visible_start)
+            *hit = to.text.index().previous_grapheme(*hit);
+        const auto offset = to.line.visible_start + *hit;
+        auto moved = state.session->set_selection(extend ? selected->anchor : offset, offset);
+        if (!moved) return std::unexpected(convert(moved.error()));
+        return *moved;
+    }
+
     [[nodiscard]] static ii::core::Result<bool> input(const std::shared_ptr<State>& state, const ii::gui::WidgetInput& event) {
         using Kind=ii::gui::WidgetInputKind; using Key=ii::gui::WidgetKey;
         if (auto checked=ready(state,true); !checked) return std::unexpected(checked.error());
@@ -359,6 +630,9 @@ class BasicNativeCodeEditor final {
 #endif
             auto before = state->session->selection(); if (!before) return std::unexpected(convert(before.error()));
             std::vector<CodeDocumentChange> edits; bool changed = false, text_changed = false;
+            bool reveal_caret = true;
+            if (event.kind == Kind::key_down || event.kind == Kind::text || event.kind == Kind::composition ||
+                event.kind == Kind::scroll) state->click = {};
             const auto commit = [&]() -> ii::core::Result<void> {
                 auto result=state->session->commit_composition(); if (!result) return std::unexpected(convert(result.error()));
                 if (*result) { if ((**result).revision != (**result).before_revision) edits.push_back(**result);
@@ -443,21 +717,32 @@ class BasicNativeCodeEditor final {
                 if (auto result=commit(); !result) return std::unexpected(result.error());
                 if (!event.local_position) return ii::core::fail(ii::core::ErrorCode::invalid_argument, "Code editor needs local pointer coordinates");
                 if (event.kind == Kind::pointer_down) if (auto focus=state->root.focus(); !focus) return std::unexpected(focus.error());
-                auto hit=position(*state,event.local_position->x,event.local_position->y); if (!hit) return std::unexpected(hit.error());
-                auto result=state->session->set_selection(event.kind==Kind::pointer_down && !event.shift ? *hit : before->anchor,*hit);
-                if (!result) return std::unexpected(convert(result.error())); changed=changed||*result; state->dragging=event.kind!=Kind::pointer_up;
+                auto result = select_pointer(*state, event, *before);
+                if (!result) return std::unexpected(result.error());
+                changed = changed || *result;
+                // Keep the clicked glyph under the pointer for the next press,
+                // even when the selected word or sentence ends off screen.
+                reveal_caret = state->click.moved || (state->click.count != 2 && state->click.count != 3);
             } else if (event.kind == Kind::focus_lost
 #if defined(IIGUI_POINTER_CANCEL_API)
                        || event.kind == Kind::pointer_cancel
 #endif
-            ) { state->dragging=false; return false;
+            ) { state->dragging=false; state->click={}; return false;
             } else if (event.kind == Kind::scroll) {
                 auto view=state->session->view(); if (!view) return std::unexpected(convert(view.error()));
                 if ((*view)->line_count()>100000000) return ii::core::fail(ii::core::ErrorCode::out_of_range,"Code view exceeds the native line limit");
-                const auto maximum=(std::max)(0.,double((*view)->line_count()) * state->input.appearance.line_height-area(*state).height);
                 const auto direction=event.device==ii::gui::PointerDevice::touch?-1.:1.;
-                state->scroll_y=std::clamp(state->scroll_y+direction*event.scroll_y,0.,maximum);
-                state->scroll_x=std::clamp(state->scroll_x+direction*event.scroll_x,0.,1e7);
+                const auto target=std::clamp(state->scroll_y+direction*event.scroll_y,0.,1e12);
+                const auto height=state->input.appearance.line_height;
+                auto total=(*view)->line_count();
+                if (wrapping(*state)) {
+                    auto rows=wrapped(*state,std::size_t(target/height),visible_count(*state));
+                    if (!rows) return std::unexpected(rows.error());
+                    total=rows->frame.total_lines;
+                }
+                const auto maximum=(std::max)(0.,double(total)*height-area(*state).height);
+                state->scroll_y=(std::min)(target,maximum);
+                state->scroll_x=wrapping(*state)?0.:std::clamp(state->scroll_x+direction*event.scroll_x,0.,1e7);
                 if (auto r=state->root.notify_text_input_changed(false); !r) return std::unexpected(r.error());
                 if (auto r=state->root.request_repaint(); !r) return std::unexpected(r.error()); return true;
             } else if (event.kind == Kind::key_down) {
@@ -467,7 +752,11 @@ class BasicNativeCodeEditor final {
                 else if (event.key==Key::up) move=CodeMove::previous_line; else if (event.key==Key::down) move=CodeMove::next_line;
                 else if (event.key==Key::home) move=event.control||event.meta?CodeMove::document_start:CodeMove::line_start;
                 else if (event.key==Key::end) move=event.control||event.meta?CodeMove::document_end:CodeMove::line_end;
-                if (move) { auto result=state->session->move(*move,event.shift); if (!result) return std::unexpected(convert(result.error())); changed=changed||*result; }
+                if (wrapping(*state) && (event.key == Key::up || event.key == Key::down)) {
+                    auto result = move_visual(*state, event.key == Key::down, event.shift);
+                    if (!result) return std::unexpected(result.error());
+                    changed = changed || *result;
+                } else if (move) { auto result=state->session->move(*move,event.shift); if (!result) return std::unexpected(convert(result.error())); changed=changed||*result; }
                 else if (event.key==Key::select_all) {
                     auto view=state->session->view(); if (!view) return std::unexpected(convert(view.error()));
                     auto result=state->session->set_selection(0,(*view)->length()); if (!result) return std::unexpected(convert(result.error())); changed=changed||*result;
@@ -481,7 +770,7 @@ class BasicNativeCodeEditor final {
                     auto selection=state->session->selection(); auto view=state->session->view(); if (!selection) return std::unexpected(convert(selection.error()));
                     if (!view) return std::unexpected(convert(view.error())); const auto range=selection->range();
                     if (range.length) {
-                        auto text=clipboard_text(**view,range); if (!text) return std::unexpected(convert(text.error()));
+                        auto text=read_range(**view,range); if (!text) return std::unexpected(convert(text.error()));
                         auto copied=state->clipboard.write?state->clipboard.write(std::move(*text)):ii::gui::write_clipboard({.text=std::move(*text)});
                         if (!copied) return std::unexpected(copied.error());
                         if (event.key==Key::cut && state->session->editable()) { auto result=state->session->insert({});
@@ -490,7 +779,7 @@ class BasicNativeCodeEditor final {
                     }
                 } else { if (changed) { if (auto r=publish(state,*before,text_changed,edits); !r) return std::unexpected(r.error()); } return false; }
             } else return false;
-            if (changed) if (auto result=publish(state,*before,text_changed,edits); !result) return std::unexpected(result.error());
+            if (changed) if (auto result=publish(state,*before,text_changed,edits,reveal_caret); !result) return std::unexpected(result.error());
             return true;
         } catch (...) { return ii::core::fail(ii::core::ErrorCode::failed, "Code editor input failed", std::current_exception()); }
     }
@@ -536,7 +825,15 @@ public:
         return NativeCodeEditorSnapshot{(*view)->revision(),*selected,*marked,state_->scroll_x,state_->scroll_y,state_->first_column};
     }
     [[nodiscard]] ii::core::Result<CodeViewportFrame> frame() const {
-        if (auto r=ready(state_); !r) return std::unexpected(r.error()); UpdateGuard guard(state_); return viewport(*state_);
+        if (auto r=ready(state_); !r) return std::unexpected(r.error()); UpdateGuard guard(state_);
+        if (!wrapping(*state_)) return viewport(*state_);
+        auto visible = layout(*state_);
+        if (!visible) return std::unexpected(visible.error());
+        auto source = state_->session->view();
+        if (!source) return std::unexpected(convert(source.error()));
+        visible->frame.total_lines = (*source)->line_count();
+        for (auto& row : visible->lines) visible->frame.lines.push_back(std::move(row.line));
+        return std::move(visible->frame);
     }
     [[nodiscard]] ii::core::Result<CodeEditorAppearance> appearance() const {
         if (auto r=ready(state_); !r) return std::unexpected(r.error()); UpdateGuard guard(state_); return state_->input.appearance;
@@ -556,6 +853,8 @@ public:
             state_->handling=true; struct Reset final { bool& value; ~Reset(){value=false;} } reset{state_->handling};
             const auto previous=state_->input.appearance; const auto old_extent=state_->extent;
             state_->input.appearance=value;
+            if (value.width != previous.width || value.height != previous.height)
+                state_->extent={value.width,value.height};
             const auto rollback=[&] { state_->input.appearance=previous; state_->extent=old_extent;
                 (void)state_->root.set_extent({previous.width,previous.height}); (void)state_->root.set_enabled(previous.enabled);
                 (void)state_->root.set_accessibility_name(previous.accessibility_name); };
@@ -604,7 +903,12 @@ public:
             if(auto live=state_->root.snapshot();!live)return std::unexpected(live.error());
 #endif
             auto result=state_->session->refresh(); if (!result) return std::unexpected(convert(result.error()));
-            if (*result) return publish(state_,*before,true); return {};
+            if (*result) {
+                state_->click = {};
+                state_->dragging = false;
+                return publish(state_,*before,true);
+            }
+            return {};
         } catch (...) { return ii::core::fail(ii::core::ErrorCode::failed,"Code refresh failed",std::current_exception()); }
     }
     // An observer may echo the revision emitted by this view during its edit
@@ -624,7 +928,19 @@ public:
         auto view=state_->session->view(); if (!view) return std::unexpected(convert(view.error()));
         if ((*view)->line_count()>100000000) return ii::core::fail(ii::core::ErrorCode::out_of_range,"Code view exceeds the native line limit");
         if (line>=(*view)->line_count()) return ii::core::fail(ii::core::ErrorCode::out_of_range,"Code line does not exist");
-        const auto height=state_->input.appearance.line_height, maximum=(std::max)(0.,double((*view)->line_count())*height-area(*state_).height);
+        const auto height=state_->input.appearance.line_height;
+        auto total=(*view)->line_count();
+        if (wrapping(*state_)) {
+            auto offset=(*view)->line_start(line);
+            if (!offset) return std::unexpected(convert(offset.error()));
+            auto first=visual_row(*state_,*offset);
+            if (!first) return std::unexpected(first.error());
+            line=*first;
+            auto rows=wrapped(*state_,line,visible_count(*state_));
+            if (!rows) return std::unexpected(rows.error());
+            total=rows->frame.total_lines;
+        }
+        const auto maximum=(std::max)(0.,double(total)*height-area(*state_).height);
         state_->scroll_y=(std::min)(double(line)*height,maximum);
         if (auto r=state_->root.notify_text_input_changed(false); !r) return r; return state_->root.request_repaint();
     }

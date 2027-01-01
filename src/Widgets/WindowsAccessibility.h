@@ -19,6 +19,8 @@ public:
     WindowsAccessibility(const WindowsAccessibility&)=delete;
     WindowsAccessibility& operator=(const WindowsAccessibility&)=delete;
     void retire() noexcept;
+    // A client can query the surface before the next native paint.
+    void invalidate() noexcept;
     void refresh() noexcept;
     void structure_changed() noexcept;
     void value_changed(std::string_view id) noexcept;

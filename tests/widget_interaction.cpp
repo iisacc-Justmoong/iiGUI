@@ -1,5 +1,7 @@
 #include <iiGUI/NativeWidgets.h>
 #include <iiGUI/Host.h>
+#include <algorithm>
+#include <chrono>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -20,10 +22,36 @@ void run(const std::string& name){
             popup=take(b.popover(parent,"bubble",{.width=200,.height=120,.padding=0,.margins=0,.surface_opacity=0,.focus_on_open=false,.opaque_base=false,.bounds=gui::Rect{180,80,200,120},.input_bounds=gui::Rect{0,0,200,70},.preserve_input=true}));
             if(name=="modal"){modal=take(b.popover(parent,"modal",{.width=200,.height=100,.modal=true,.focus_on_open=false}));auto body=take(b.vstack(popup,"bubbleBody"));inside=take(b.button(body,"bubbleAction",{.text="Action"}));}
             if(name=="embedded"){embedded=take(b.content_host(parent,"page",{300,200}));good(embedded.set_frame({20,40,300,200}));good(embedded.set_content([&](gui::WidgetBuilder& c)->core::Result<void>{auto root=take(c.absolute_stack({},"inner",{300,200}));target=take(c.button(root,"nested",{.text="Nested",.height=30,.width=100}));return target.set_frame({10,20,100,30});}));}
-            if(name=="fanout"){broken=std::make_shared<gui::WidgetInteractionPort>([](const auto&){throw std::runtime_error("Subscriber failed");});good(target.observe_interaction(broken));}
+            if(name=="passthrough") {
+                // A notification over a populated application must not make
+                // each control query walk all of its unrelated siblings.
+                for(int i=0;i<256;++i) {
+                    auto slot=take(b.content_host(parent,"slot"+std::to_string(i),{2,2}));
+                    good(slot.set_frame({0,0,2,2}));
+                    good(slot.set_content([](gui::WidgetBuilder &c)->core::Result<void>{
+                        take(c.absolute_stack({},"root",{2,2}));
+                        return {};
+                    }));
+                }
+            }
+            if(name=="fanout")return {};
             port=std::make_shared<gui::WidgetInteractionPort>([&](const auto& state){changes.push_back(state);});good(target.observe_interaction(port));if(name=="duplicate")good(target.observe_interaction(port));return {};
         }));
-        if(name=="fanout"){auto r=target.snapshot();check(!r&&changes.size()==1,"One failed interaction receiver starved the next subscriber");broken.reset();good(target.set_enabled(false));take(target.snapshot());check(changes.size()==2&&!changes.back().enabled,"A committed state was lost after a subscriber failure");}
+        if(name=="fanout"){
+            // On Windows the first accessibility projection may run inside
+            // mount_widgets. Subscribe afterwards to test the actual flush.
+            broken=std::make_shared<gui::WidgetInteractionPort>([](const auto&){throw std::runtime_error("Subscriber failed");});
+            port=std::make_shared<gui::WidgetInteractionPort>([&](const auto& state){changes.push_back(state);});
+            good(target.observe_interaction(broken));
+            good(target.observe_interaction(port));
+            auto r=target.snapshot();
+            check(!r&&r.error().code==core::ErrorCode::failed&&changes.size()==1,
+                  "One failed interaction receiver starved the next subscriber");
+            broken.reset();
+            good(target.set_enabled(false));
+            take(target.snapshot());
+            check(changes.size()==2&&!changes.back().enabled,"A committed state was lost after a subscriber failure");
+        }
         else {
             take(target.snapshot());check(changes.size()==1&&changes[0].alive&&changes[0].enabled&&changes[0].visible,"Initial interaction state was not delivered");
             if(name=="initial"){check(changes[0].bounds==gui::Rect{200,160,160,40}&&changes[0].surface==gui::Size{640,420},"Interaction metadata is not in native surface coordinates");}
@@ -37,7 +65,24 @@ void run(const std::string& name){
             else if(name=="measure"){check(take(target.measure(100)).width<=100&&take(target.measure(60)).width<=60&&!target.measure(0)&&!target.measure(std::numeric_limits<double>::quiet_NaN()),"Native constrained measurement accepted invalid widths");check(take(target.snapshot()).bounds.width==160,"Constrained measurement mutated the live fixed frame");}
             else if(name=="owner"){bool rejected=false;std::thread t([&]{auto r=target.interaction();rejected=!r&&r.error().code==core::ErrorCode::wrong_executor;});t.join();check(rejected,"Interaction metadata crossed its owner thread");}
             else if(name=="bounds"){good(popup.open_at(0,0));check(take(popup.snapshot()).bounds==gui::Rect{180,80,200,120},"Explicit bubble bounds were repositioned as a menu");}
-            else if(name=="passthrough"){good(target.focus());good(popup.open_at(0,0));check(take(target.snapshot()).focused,"A passive bubble stole focus");good(mount.dispatch_input({.kind=gui::WidgetInputKind::pointer_down,.x=220,.y=180}));good(mount.dispatch_input({.kind=gui::WidgetInputKind::pointer_up,.x=220,.y=180}));check(clicks==1,"A painted tail intercepted the underlying button");}
+            else if(name=="passthrough"){
+                good(target.focus());
+                auto measure=[&]{
+                    auto best=std::chrono::steady_clock::duration::max();
+                    for(int sample=0;sample<3;++sample) {
+                        const auto begin=std::chrono::steady_clock::now();
+                        for(int repeat=0;repeat<512;++repeat)
+                            check(!take(target.interaction()).input_blocked,"Passive popup blocked a sibling");
+                        best=(std::min)(best,std::chrono::steady_clock::now()-begin);
+                    }
+                    return std::chrono::duration_cast<std::chrono::microseconds>(best).count();
+                };
+                const auto baseline=measure();
+                good(popup.open_at(0,0));
+                const auto passive=measure();
+                std::cout<<"256 hosts, 512 interactions (us): "<<baseline<<" baseline, "<<passive<<" with notification\n";
+                check(passive<=baseline*8+1500,"Nonmodal notification made control queries scan every embedded host");
+                check(take(target.snapshot()).focused,"A passive bubble stole focus");good(mount.dispatch_input({.kind=gui::WidgetInputKind::pointer_down,.x=220,.y=180}));good(mount.dispatch_input({.kind=gui::WidgetInputKind::pointer_up,.x=220,.y=180}));check(clicks==1,"A painted tail intercepted the underlying button");}
             else if(name=="capture"){good(mount.dispatch_input({.kind=gui::WidgetInputKind::pointer_down,.x=220,.y=180}));good(popup.open_at(0,0));good(popup.close_popup());good(mount.dispatch_input({.kind=gui::WidgetInputKind::pointer_up,.x=500,.y=300}));check(released&&canceled==0,"Passive popup handoff canceled the origin's pointer capture");}
             else if(name=="invalid"){check(!target.observe_interaction({})&&!popup.set_popover_options({.preserve_input=true})&&!popup.set_popover_options({.focus_on_open=false,.bounds=gui::Rect{0,0,9000,20}}),"Invalid observation or passive popup contract was admitted");}
             else if(name=="embedded"){check(changes.back().bounds==gui::Rect{30,60,100,30},"Embedded target coordinates lost their containing origin");good(embedded.set_visible(false));take(parent.snapshot());check(!changes.back().visible,"Parent presentation did not flush an embedded observer after hiding");}

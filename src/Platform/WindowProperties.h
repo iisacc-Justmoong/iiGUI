@@ -34,8 +34,8 @@ struct WindowGeometryValue final {
     if(auto valid=validate_window_geometry(update);!valid)return std::unexpected(valid.error());
     if(update.title)current.title=*update.title;
     current.minimum_size={update.minimum_width.value_or(current.minimum_size.width),update.minimum_height.value_or(current.minimum_size.height)};
-    current.size={update.width.value_or(std::max(current.size.width,current.minimum_size.width)),
-                  update.height.value_or(std::max(current.size.height,current.minimum_size.height))};
+    current.size={update.width.value_or((std::max)(current.size.width,current.minimum_size.width)),
+                  update.height.value_or((std::max)(current.size.height,current.minimum_size.height))};
     if(current.size.width<current.minimum_size.width||current.size.height<current.minimum_size.height)
         return core::fail(core::ErrorCode::invalid_argument,"Window size must be at least its minimum size");
     return current;

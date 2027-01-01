@@ -423,10 +423,17 @@ struct WidgetState::Impl final {
     }
     std::size_t input_popup()const{for(auto it=popups.rbegin();it!=popups.rend();++it)if(!nodes[*it].popup->popover||!nodes[*it].popup->popover->preserve_input)return *it;return absent;}
     std::size_t modal_host() const {
-        // All embedded views share the domain's live popup registry. When it is
-        // empty, no descendant can contain a modal popup; avoid walking every
-        // content host for each input or accessibility query.
-        if(domain->popup_routes.empty())return absent;
+        // A nonmodal notification must not force an entire content tree walk
+        // for every input or accessibility query. Menus and modal descendants
+        // also register their own routes, including those inside popovers.
+        const auto &routes=domain->popup_routes;
+        const auto may_block=[](const PopupRoute &route) {
+            const auto owner=route.owner.lock();
+            if (!owner || !owner->impl_->active || route.index>=owner->impl_->nodes.size()) return false;
+            const auto &popup=owner->impl_->nodes[route.index].popup;
+            return popup && popup->opened && (!popup->popover || popup->popover->modal);
+        };
+        if (std::none_of(routes.begin(),routes.end(),may_block)) return absent;
         const auto scope=input_popup();const auto& hosts=ordered_hosts();
         for(auto it=hosts.rbegin();it!=hosts.rend();++it){const auto& n=nodes[*it];if(n.enabled&&logical_visible(*it)&&owning_popup(*it)==scope&&n.content->view&&n.content->view->impl_->modal_content())return *it;}
         return absent;

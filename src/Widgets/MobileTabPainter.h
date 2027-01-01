@@ -79,9 +79,9 @@ template<class Policy> struct BasicMobileTabPainter final {
             const auto x=std::clamp((input.size.width+icon)/2-Tokens::badge_offset,0.,(std::max)(0.,input.size.width-width));
             const auto y=(std::max)(0.,top-Tokens::badge_offset);
             WidgetPaintState badge_state=input;badge_state.size={width,(std::min)(height,input.size.height)};
-            auto small=badge(value,badge_state);
-            for(auto panel:small->panels){panel.bounds.x+=float(x);panel.bounds.y+=float(y);drawing->panels.push_back(std::move(panel));}
-            for(auto text:small->texts){text.bounds.x+=float(x);text.bounds.y+=float(y);drawing->texts.push_back(std::move(text));}
+            auto badgeDrawing=badge(value,badge_state);
+            for(auto panel:badgeDrawing->panels){panel.bounds.x+=float(x);panel.bounds.y+=float(y);drawing->panels.push_back(std::move(panel));}
+            for(auto text:badgeDrawing->texts){text.bounds.x+=float(x);text.bounds.y+=float(y);drawing->texts.push_back(std::move(text));}
         }
         return std::shared_ptr<const WidgetDrawing>(std::move(drawing));
     }

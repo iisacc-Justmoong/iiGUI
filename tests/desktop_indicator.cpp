@@ -46,4 +46,11 @@ int main() {
     check(detail::composite_indicator_overlay(pixels,4,2,overlay,2,1,{0,0,1,.5f}));
     check(pixels[2]==255 && pixels[3]==255 && pixels[8+1]==128 && pixels[8+3]==255 && pixels[16+2]==0);
     check(!detail::composite_indicator_overlay(pixels,4,2,overlay,2,1,{0,0,2,1}));
+    // Windows needs both the small caption icon and the large application icon.
+    // Both must retain the same coverage without sharing a pixel buffer.
+    for (const unsigned edge : {16u, 256u}) {
+        std::vector<std::uint8_t> icon(edge * edge * 4, 0);
+        check(detail::composite_indicator_overlay(icon, edge, edge, overlay, 2, 1, {0,0,1,.5f}));
+        check(icon[2] == 255 && icon[3] == 255 && icon.back() == 0);
+    }
 }

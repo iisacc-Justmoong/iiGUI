@@ -92,12 +92,21 @@ struct WindowsAccessibilityState final {
     HWND window;WidgetSurfaceCallbacks callbacks;const std::uintptr_t identity=cookie();
     const std::thread::id owner=std::this_thread::get_id();
     std::atomic<bool> live{true};std::mutex published_mutex;std::shared_ptr<const Published> published;
-    Win32AccessibilityQueue actions;Win32AccessibilityObjectIds object_ids;bool updating=false,again=false;
+    Win32AccessibilityQueue actions;Win32AccessibilityObjectIds object_ids;bool updating=false,again=false,dirty=true;
     WindowsAccessibilityState(HWND value,const WidgetSurfaceCallbacks& c):window(value),callbacks(c){}
     std::shared_ptr<const Published> load(){std::lock_guard lock(published_mutex);return published;}
     void store(std::shared_ptr<const Published> value){std::lock_guard lock(published_mutex);published=std::move(value);}
+    void invalidate() noexcept {
+        dirty=true;
+        if(updating)again=true;
+    }
     void refresh(){
-        if(!live.load())return;if(updating){again=true;return;}updating=true;
+        if(!live.load())return;
+        // Keep the previous publication immutable during callbacks. A failed
+        // read, or another invalidation on the last attempt, must be retried.
+        invalidate();
+        if(updating)return;
+        updating=true;
         struct Reset{bool& flag;~Reset(){flag=false;}}reset{updating};
         for(int attempt=0;attempt<2;++attempt){
             again=false;auto previous=load();auto accessibility=callbacks.accessibility;
@@ -125,6 +134,7 @@ struct WindowsAccessibilityState final {
             if(auto focus=value->tree.focus())new_focus=value->tree.node(*focus).snapshot.id;
             auto event=value->object_ids.find(new_focus);const auto focused_object=event==value->object_ids.end()?0:event->second;
             store(std::move(value));
+            dirty=again;
             if(live.load()&&focused_object&&new_focus!=old_focus)NotifyWinEvent(EVENT_OBJECT_FOCUS,window,LONG(focused_object),CHILDID_SELF);
             if(!again||!live.load())break;
         }
@@ -148,7 +158,7 @@ struct WindowsAccessibilityState final {
         if(!request.revision||*snapshot.text_revision!=*request.revision)return E_FAIL;
         auto replace=callbacks.accessibility_text;if(!replace)return DISP_E_MEMBERNOTFOUND;
         auto result=replace(request.target,*request.revision,std::move(request.text));
-        if(result)return S_OK;
+        if(result){invalidate();return S_OK;}
         if(result.error().code==core::ErrorCode::closed||result.error().code==core::ErrorCode::not_found)return CO_E_OBJNOTCONNECTED;
         if(result.error().code==core::ErrorCode::invalid_argument||result.error().code==core::ErrorCode::out_of_range)return E_INVALIDARG;
         if(result.error().code==core::ErrorCode::unsupported)return E_ACCESSDENIED;
@@ -184,7 +194,7 @@ struct WindowsAccessibilityState final {
         refresh();if(!current_target())return true;
         if(request->kind==WidgetInputKind::focus){SetFocus(window);refresh();if(!current_target())return true;}
         if(!live.load())return true;auto send=callbacks.input;
-        if(send){WidgetInput input;input.kind=request->kind;input.target=std::move(request->target);send(std::move(input));}return true;
+        if(send){invalidate();WidgetInput input;input.kind=request->kind;input.target=std::move(request->target);send(std::move(input));}return true;
     }
     void retire(){live.store(false);actions.close();store({});callbacks={};}
 };
@@ -384,6 +394,7 @@ WindowsAccessibility::WindowsAccessibility(void* window,const WidgetSurfaceCallb
 }
 WindowsAccessibility::~WindowsAccessibility(){retire();if(uninitialize_)CoUninitialize();}
 void WindowsAccessibility::retire() noexcept{try{auto state=state_;if(state)state->retire();}catch(...){}}
+void WindowsAccessibility::invalidate() noexcept{if(state_)state_->invalidate();}
 void WindowsAccessibility::refresh() noexcept{try{auto state=state_;if(state)state->refresh();}catch(...){}}
 void WindowsAccessibility::structure_changed() noexcept{
     try{auto state=state_;if(!state)return;state->refresh();if(state->live.load())NotifyWinEvent(EVENT_OBJECT_REORDER,state->window,OBJID_CLIENT,CHILDID_SELF);}catch(...){}
@@ -398,7 +409,11 @@ bool WindowsAccessibility::input(const void* raw) noexcept{try{auto state=state_
 std::optional<std::intptr_t> WindowsAccessibility::result(const void* raw) noexcept{
     try{const auto& event=*static_cast<const MSG*>(raw);if(event.message!=WM_GETOBJECT)return {};
         const auto object=DWORD(event.lParam);if(object!=DWORD(OBJID_CLIENT)&&(!object||object>DWORD(std::numeric_limits<LONG>::max())))return {};
-        auto state=state_;if(!state||!state->live.load())return std::intptr_t{0};state->refresh();
+        auto state=state_;if(!state||!state->live.load())return std::intptr_t{0};
+        // MSAA may request a provider for each descendant during a single
+        // walk. Reuse the published tree until the surface changes. Editing
+        // and queued actions still validate against a fresh, owner-side read.
+        if(state->dirty&&!state->updating)state->refresh();
         if(!state->live.load())return std::intptr_t{0};auto current=state->load();if(!current)return std::intptr_t{0};
         std::string id;if(object!=DWORD(OBJID_CLIENT)){auto found=current->objects.find(object);if(found==current->objects.end())return {};id=found->second;}
         auto provider=new Accessible(state,std::move(id),object==DWORD(OBJID_CLIENT)?0:object);const auto result=LresultFromObject(__uuidof(IAccessible),event.wParam,provider);provider->Release();return std::intptr_t(result);

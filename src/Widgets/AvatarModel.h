@@ -4,6 +4,12 @@
 #include <string>
 #include <utility>
 
+// The Windows RPC headers define small as a type. Preserve the caller's
+// macro while parsing this enum and its inline uses.
+#ifdef _WIN32
+#pragma push_macro("small")
+#undef small
+#endif
 namespace ii::gui {
 enum class AvatarSize { small, medium, large };
 struct AvatarConfiguration final {
@@ -39,3 +45,6 @@ public:
     }
 };
 } // namespace ii::gui
+#ifdef _WIN32
+#pragma pop_macro("small")
+#endif

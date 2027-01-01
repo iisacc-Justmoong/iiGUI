@@ -65,7 +65,8 @@ template<class Policy>class BasicNativeTab final {
             if(!measure)return std::unexpected(measure.error());next->badge_width=(std::min)(8192.,measure->width);
         }
         const auto& c=input.configuration;
-        if(c.horizontal_padding+c.icon_size+c.spacing>8192||c.horizontal_padding+next->badge_width+(next->badge_width?c.spacing:0)>8192)
+        if(c.horizontal_padding+c.icon_size+c.spacing>8192||
+           c.horizontal_padding+c.trailing_accessory_width+next->badge_width+(next->badge_width?c.spacing:0)>8192)
             return ii::core::fail(ii::core::ErrorCode::invalid_argument,"LVUI Tab content padding exceeds host limits");
         return Snapshot(std::move(next));
     }
@@ -75,7 +76,7 @@ template<class Policy>class BasicNativeTab final {
                 .enabled=c.enabled,.focus_ring=false,.role=ii::gui::ActionRole::tab,.text_role=ii::gui::TextRole::body,
                 .font_size=c.font_size,.line_height=c.line_height,
                 .padding={c.horizontal_padding+c.icon_size+(c.text.empty()?0:c.spacing),0,
-                          c.horizontal_padding+value->badge_width+(value->badge_width?c.spacing:0),0},
+                          c.horizontal_padding+c.trailing_accessory_width+value->badge_width+(value->badge_width?c.spacing:0),0},
                 .minimum_width=c.minimum_width,.width=value->width,.height=c.height,.checked=c.selected};
     }
     [[nodiscard]] static ii::gui::Color linear(StyleColor c)noexcept{

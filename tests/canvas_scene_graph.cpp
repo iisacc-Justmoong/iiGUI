@@ -281,6 +281,14 @@ void vulkan_graph(){
     require(!detail::vulkan_scene_plan(f,200,100),"Vulkan prepared a cyclic source graph");
 }
 void direct3d_graph(){
+    CanvasFrame transparent{.viewport={0,0,200,100},.background={0,0,0,0}};
+    require(!valid_canvas(transparent)&&!detail::direct3d_scene_plan(transparent,200,100),
+        "Raw Direct3D canvases require an opaque background");
+    require(bool(detail::direct3d_scene_plan(transparent,200,100,true)),
+        "DirectComposition must accept a transparent widget surface");
+    transparent.background.alpha=1.1f;
+    require(!detail::direct3d_scene_plan(transparent,200,100,true),
+        "DirectComposition admitted an invalid alpha");
     auto f=graph();const auto plan=detail::direct3d_scene_plan(f,200,100);
     require(plan&&plan->order.count==3&&plan->order.order[0]==2&&plan->order.order[1]==0&&plan->order.order[2]==1,
         "Direct3D scene passes are not dependency ordered");
@@ -300,7 +308,8 @@ void direct3d_graph(){
     const auto plain=detail::direct3d_scene_plan(ordinary,8192,8192);
     require(plain&&detail::direct3d_scene_budget_ok(*plain,8192,8192),"Direct3D changed the ordinary asset budget");
     f.scenes[2].layers.push_back(material({},0));
-    require(!detail::direct3d_scene_plan(f,200,100),"Direct3D admitted a cyclic source graph");
+    require(!detail::direct3d_scene_plan(f,200,100)&&!detail::direct3d_scene_plan(f,200,100,true),
+        "Direct3D admitted a cyclic source graph");
 }
 void webgl_graph(){
     CanvasFrame transparent{.viewport={0,0,200,100},.background={0,0,0,0}};

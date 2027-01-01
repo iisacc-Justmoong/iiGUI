@@ -1,6 +1,8 @@
 #include <iiGUI/Host.h>
 #include <iiGUI/NativeWidgets.h>
 #include <windows.h>
+#include <exception>
+#include <iostream>
 #include <memory>
 #include <string>
 
@@ -37,7 +39,14 @@ int main(int argc,char**){
                 if(!button)return std::unexpected(button.error());
                 return {};
             });
-            if(!mounted)failure="Cannot mount transparent native widgets";
+            if(!mounted){
+                failure="Cannot mount transparent native widgets: "+mounted.error().message;
+                if(mounted.error().cause){
+                    try{std::rethrow_exception(mounted.error().cause);}
+                    catch(const std::exception& e){failure+=": ";failure+=e.what();}
+                    catch(...){failure+=": unknown exception";}
+                }
+            }
             if(mounted){
                 auto image=host->capture_canvas();
                 if(!image || image->rgba.size()<4 || image->rgba[3]!=0)failure="Embedded canvas did not retain transparent background";
@@ -72,10 +81,18 @@ int main(int argc,char**){
             host.reset();PostQuitMessage(0);
         }
     });
-    if(!attached)return 3;
+    if(!attached){
+        std::cerr<<"Cannot attach external parent: "<<attached.error().message<<'\n';
+        return 3;
+    }
     MSG message{};int status=0;
     while((status=GetMessageW(&message,nullptr,0,0))>0){TranslateMessage(&message);DispatchMessageW(&message);}
     if(IsWindow(parent))DestroyWindow(parent);
     UnregisterClassW(type.lpszClassName,instance);
-    return status<0 || !failure.empty() || !opened || !closed || host?4:0;
+    if(status<0 || !failure.empty() || !opened || !closed || host){
+        std::cerr<<"Embedded host: "<<failure<<" (opened="<<opened<<", closed="<<closed
+                 <<", activations="<<activations<<", resizes="<<resizes<<", status="<<status<<")\n";
+        return 4;
+    }
+    return 0;
 }
